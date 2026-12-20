@@ -1,0 +1,63 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>CodePulse</title>
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+  <header class="site-header">
+    <h1 class="logo">CodePulse</h1>
+    <p class="tagline">Look up any GitHub profile in seconds.</p>
+
+    <form class="search-form" id="search-form" role="search">
+      <label for="username" class="visually-hidden">GitHub username</label>
+      <input
+        type="search"
+        id="username"
+        name="username"
+        placeholder="Search a GitHub username, e.g. octocat"
+        autocomplete="off"
+        required
+      >
+      <button type="submit" class="btn">Search</button>
+    </form>
+  </header>
+
+  <main>
+    <section class="results" id="results" aria-labelledby="results-heading" aria-live="polite">
+      <h2 id="results-heading" class="visually-hidden">Results</h2>
+
+      <p class="empty-state" id="empty-state">
+        Search for a GitHub username to see their profile.
+      </p>
+
+      <div class="card-grid" id="card-grid">
+         <article class="card">
+             <div class="card-avatar"></div>
+             <h3 class="card-title">octocat</h3>
+             <p class="card-text">a</p>
+             <p class="card-meta">8 repos</p>
+         </article>
+         <article class="card">
+             <div class="card-avatar"></div>
+             <h3 class="card-title">octocat</h3>
+             <p class="card-text">b</p>
+             <p class="card-meta">8 repos</p>
+         </article>
+         <article class="card">
+             <div class="card-avatar"></div>
+             <h3 class="card-title">octocat</h3>
+             <p class="card-text">c</p>
+             <p class="card-meta">8 repos</p>
+         </article>
+      </div>
+    </section>
+  </main>
+
+  <footer class="site-footer">
+    <p>Data from the GitHub public API.</p>
+  </footer>
+</body>
+</html>
