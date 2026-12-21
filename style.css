@@ -168,3 +168,65 @@ main {
   .logo { font-size: 1.75rem; }
   .search-form { flex-direction: column; }
 }
+/* ---------- Day 2: messages and profile card ---------- */
+
+:root {
+  --color-error: #ff7b72;
+}
+
+.empty-state.is-error {
+  color: var(--color-error);
+  border-style: solid;
+  border-color: var(--color-error);
+}
+
+.search-form .btn:disabled {
+  opacity: 0.6;
+  cursor: not-allowed;
+}
+
+/* One profile card, centered and spanning the whole grid */
+.profile-card {
+  grid-column: 1 / -1;
+  width: 100%;
+  max-width: 24rem;
+  margin: 0 auto;
+  align-items: center;
+  text-align: center;
+}
+
+.profile-avatar {
+  width: 7.5rem;
+  height: 7.5rem;
+  border-radius: 50%;
+  border: 3px solid var(--color-accent);
+  object-fit: cover;
+}
+
+.profile-login {
+  color: var(--color-accent);
+  font-family: var(--font-mono);
+  font-size: 0.9375rem;
+  text-decoration: none;
+}
+.profile-login:hover { text-decoration: underline; }
+
+.profile-stats {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: var(--space-sm);
+  width: 100%;
+  margin: var(--space-sm) 0 0;
+  padding-top: var(--space-md);
+  border-top: 1px solid var(--color-border);
+}
+.profile-stats .stat { margin: 0; }
+.profile-stats dd {
+  margin: 0;
+  font-size: 1.25rem;
+  font-weight: 700;
+}
+.profile-stats dt {
+  font-size: 0.8125rem;
+  color: var(--color-text-muted);
+}
