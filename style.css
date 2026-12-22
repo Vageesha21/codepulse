@@ -8,6 +8,7 @@
   --color-accent: #3ddc97;
   --color-accent-hover: #6ae8b3;
   --color-on-accent: #0b1a12;
+  --color-error: #ff7b72;
 
   /* Spacing */
   --space-xs: 0.25rem;
@@ -109,6 +110,11 @@ h1, h2, h3, p { margin: 0; }
 
 .btn:hover { background: var(--color-accent-hover); }
 
+.search-form .btn:disabled {
+  opacity: 0.6;
+  cursor: not-allowed;
+}
+
 /* Results */
 main {
   flex: 1;
@@ -124,6 +130,12 @@ main {
   color: var(--color-text-muted);
   border: 1px dashed var(--color-border);
   border-radius: var(--radius);
+}
+
+.empty-state.is-error {
+  color: var(--color-error);
+  border-style: solid;
+  border-color: var(--color-error);
 }
 
 /* Responsive card grid (CSS Grid) */
@@ -151,41 +163,10 @@ main {
 }
 
 .card-title { font-size: 1.0625rem; overflow-wrap: anywhere; }
-.card-text { font-size: 0.9375rem; color: var(--color-text-muted); }
+.card-text { font-size: 0.9375rem; color: var(--color-text-muted); overflow-wrap: anywhere; }
 .card-meta { font-family: var(--font-mono); font-size: 0.8125rem; color: var(--color-accent); }
 
-/* Footer */
-.site-footer {
-  padding: var(--space-md);
-  text-align: center;
-  font-size: 0.875rem;
-  color: var(--color-text-muted);
-  border-top: 1px solid var(--color-border);
-}
-
-/* Phones: stack the search bar */
-@media (max-width: 30rem) {
-  .logo { font-size: 1.75rem; }
-  .search-form { flex-direction: column; }
-}
-/* ---------- Day 2: messages and profile card ---------- */
-
-:root {
-  --color-error: #ff7b72;
-}
-
-.empty-state.is-error {
-  color: var(--color-error);
-  border-style: solid;
-  border-color: var(--color-error);
-}
-
-.search-form .btn:disabled {
-  opacity: 0.6;
-  cursor: not-allowed;
-}
-
-/* One profile card, centered and spanning the whole grid */
+/* Profile card */
 .profile-card {
   grid-column: 1 / -1;
   width: 100%;
@@ -203,6 +184,10 @@ main {
   object-fit: cover;
 }
 
+.profile-avatar.is-broken {
+  background: var(--color-border);
+}
+
 .profile-login {
   color: var(--color-accent);
   font-family: var(--font-mono);
@@ -210,6 +195,18 @@ main {
   text-decoration: none;
 }
 .profile-login:hover { text-decoration: underline; }
+
+.profile-meta {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  gap: var(--space-xs);
+  font-size: 0.9375rem;
+  color: var(--color-text-muted);
+  overflow-wrap: anywhere;
+}
+.profile-meta a { color: var(--color-accent); }
 
 .profile-stats {
   display: grid;
@@ -229,4 +226,41 @@ main {
 .profile-stats dt {
   font-size: 0.8125rem;
   color: var(--color-text-muted);
+}
+
+/* Loading spinner */
+.spinner {
+  display: inline-block;
+  width: 1.1em;
+  height: 1.1em;
+  margin-right: 0.6em;
+  vertical-align: -0.2em;
+  border: 2px solid var(--color-border);
+  border-top-color: var(--color-accent);
+  border-radius: 50%;
+  animation: spin 0.8s linear infinite;
+}
+
+@keyframes spin {
+  to { transform: rotate(360deg); }
+}
+
+/* People who prefer less motion get a much slower spinner */
+@media (prefers-reduced-motion: reduce) {
+  .spinner { animation-duration: 3s; }
+}
+
+/* Footer */
+.site-footer {
+  padding: var(--space-md);
+  text-align: center;
+  font-size: 0.875rem;
+  color: var(--color-text-muted);
+  border-top: 1px solid var(--color-border);
+}
+
+/* Phones: stack the search bar */
+@media (max-width: 30rem) {
+  .logo { font-size: 1.75rem; }
+  .search-form { flex-direction: column; }
 }
