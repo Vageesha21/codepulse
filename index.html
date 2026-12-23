@@ -35,6 +35,26 @@
 
       <div class="card-grid" id="card-grid"></div>
     </section>
+
+    <section class="repos" id="repos" aria-labelledby="repos-heading" hidden>
+      <div class="repos-header">
+        <h2 id="repos-heading">Repositories</h2>
+        <div class="sort-field" id="sort-field">
+          <label for="repo-sort">Sort by</label>
+          <select id="repo-sort">
+            <option value="stars">Most starred</option>
+            <option value="recent">Recently updated</option>
+          </select>
+        </div>
+      </div>
+
+      <p class="empty-state" id="repos-message" role="status" hidden></p>
+
+      <div class="card-grid repo-grid" id="repo-grid"></div>
+
+      <p class="repos-note" id="repo-note" hidden></p>
+      <button type="button" class="btn btn-secondary show-more" id="show-more" hidden>Show more</button>
+    </section>
   </main>
 
   <footer class="site-footer">
