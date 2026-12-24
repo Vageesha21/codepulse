@@ -1,7 +1,8 @@
 const API_URL = "https://api.github.com/users/";
 const REQUEST_TIMEOUT_MS = 10000;
-const PAGE_SIZE = 6;   // repos shown at first, and added per "Show more" click
-const MAX_REPOS = 100; // the most GitHub returns in one request
+const PAGE_SIZE = 6;       // repos shown at first, and added per "Show more" click
+const MAX_REPOS = 100;     // the most GitHub returns in one request
+const TOP_LANGUAGES = 5;   // languages shown in the statistics
 
 // GitHub usernames: letters, numbers and single hyphens, up to 39 characters
 const USERNAME_PATTERN = /^[a-z\d](?:[a-z\d-]{0,38})$/i;
@@ -11,6 +12,10 @@ const input = document.getElementById("username");
 const searchButton = form.querySelector("button");
 const message = document.getElementById("empty-state");
 const grid = document.getElementById("card-grid");
+
+const languagesSection = document.getElementById("languages");
+const languageList = document.getElementById("language-list");
+const languageNote = document.getElementById("language-note");
 
 const reposSection = document.getElementById("repos");
 const reposMessage = document.getElementById("repos-message");
@@ -274,6 +279,110 @@ function renderUser(user) {
   grid.replaceChildren(createProfileCard(user));
 }
 
+/* ---------- Language statistics ---------- */
+
+// Step 1: count repos per language, e.g. { JavaScript: 5, CSS: 2 }
+// Repos with a null language are skipped.
+function countLanguages(list) {
+  return list.reduce((counts, repo) => {
+    const language = cleanText(repo.language);
+    if (!language) return counts;
+
+    counts[language] = (counts[language] || 0) + 1;
+    return counts;
+  }, {});
+}
+
+// Step 2: turn the counts into sorted entries with percentages
+function getLanguageStats(list) {
+  const counts = countLanguages(list);
+  const entries = Object.entries(counts); // [["JavaScript", 5], ["CSS", 2]]
+  const total = entries.reduce((sum, [, count]) => sum + count, 0);
+
+  const stats = entries
+    .map(([language, count]) => ({
+      language,
+      count,
+      percent: (count / total) * 100,
+    }))
+    // Most repos first. If tied, sort A to Z so the order never jumps around.
+    .sort((a, b) => b.count - a.count || a.language.localeCompare(b.language));
+
+  return { stats, total };
+}
+
+function formatPercent(percent) {
+  return percent < 1 ? "<1%" : `${Math.round(percent)}%`;
+}
+
+function createLanguageItem(stat) {
+  const item = document.createElement("li");
+  item.className = "language-item";
+
+  const row = document.createElement("div");
+  row.className = "language-row";
+
+  const name = document.createElement("span");
+  name.className = "language-name";
+  name.textContent = stat.language;
+
+  const value = document.createElement("span");
+  value.className = "language-value";
+  value.textContent = `${formatPercent(stat.percent)} · ${stat.count} ${pluralize(
+    stat.count,
+    "repo",
+    "repos"
+  )}`;
+
+  row.append(name, value);
+
+  // Decorative bar: the text above already says everything a screen reader needs
+  const track = document.createElement("div");
+  track.className = "language-bar";
+  track.setAttribute("aria-hidden", "true");
+
+  const fill = document.createElement("span");
+  fill.className = "language-bar-fill";
+  fill.style.width = `${Math.min(100, stat.percent)}%`;
+
+  track.append(fill);
+  item.append(row, track);
+  return item;
+}
+
+function renderLanguages() {
+  const { stats, total } = getLanguageStats(repos);
+
+  languagesSection.hidden = false;
+
+  if (total === 0) {
+    languageList.replaceChildren();
+    languageNote.textContent = "No language data is available for these repositories.";
+    return;
+  }
+
+  const top = stats.slice(0, TOP_LANGUAGES);
+  languageList.replaceChildren(...top.map(createLanguageItem));
+
+  let note = `Based on ${total} of ${repos.length} ${pluralize(
+    repos.length,
+    "repository",
+    "repositories"
+  )} with a detected language.`;
+
+  const hidden = stats.length - top.length;
+  if (hidden > 0) {
+    note += ` ${hidden} other ${pluralize(hidden, "language is", "languages are")} not shown.`;
+  }
+  languageNote.textContent = note;
+}
+
+function clearLanguages() {
+  languagesSection.hidden = true;
+  languageList.replaceChildren();
+  languageNote.textContent = "";
+}
+
 /* ---------- Repositories ---------- */
 
 // Returns a sorted COPY. sort() changes the array it's called on, so never sort the original.
@@ -387,6 +496,8 @@ function clearRepos() {
   totalPublicRepos = 0;
   visibleCount = PAGE_SIZE;
 
+  clearLanguages();
+
   reposSection.hidden = true;
   hideMessage(reposMessage);
   repoGrid.replaceChildren();
@@ -416,6 +527,7 @@ async function loadRepos(username, publicRepoCount, requestId) {
     }
 
     hideMessage(reposMessage);
+    renderLanguages();
     renderRepos();
   } catch (error) {
     if (requestId !== latestRequest) return;

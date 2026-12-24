@@ -229,6 +229,71 @@ main {
   color: var(--color-text-muted);
 }
 
+/* Language statistics */
+.languages {
+  width: 100%;
+  max-width: 24rem;
+  margin: var(--space-xl) auto 0;
+  padding: var(--space-md);
+  background: var(--color-surface);
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius);
+}
+
+.languages h2 {
+  font-size: 1.25rem;
+  margin-bottom: var(--space-md);
+}
+
+.language-list {
+  display: grid;
+  gap: var(--space-md);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.language-row {
+  display: flex;
+  justify-content: space-between;
+  align-items: baseline;
+  gap: var(--space-md);
+  margin-bottom: var(--space-xs);
+}
+
+.language-name {
+  font-weight: 600;
+  overflow-wrap: anywhere;
+}
+
+.language-value {
+  flex-shrink: 0;
+  font-family: var(--font-mono);
+  font-size: 0.8125rem;
+  color: var(--color-text-muted);
+}
+
+.language-bar {
+  height: 0.5rem;
+  background: var(--color-border);
+  border-radius: 999px;
+  overflow: hidden;
+}
+
+.language-bar-fill {
+  display: block;
+  height: 100%;
+  min-width: 0.25rem; /* tiny languages still show a sliver */
+  background: var(--color-accent);
+  border-radius: 999px;
+}
+
+.languages-note {
+  margin-top: var(--space-md);
+  font-size: 0.8125rem;
+  color: var(--color-text-muted);
+}
+
 /* Repositories */
 .repos { margin-top: var(--space-xl); }
 
