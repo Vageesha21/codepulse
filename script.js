@@ -3,6 +3,11 @@ const REQUEST_TIMEOUT_MS = 10000;
 const PAGE_SIZE = 6;       // repos shown at first, and added per "Show more" click
 const MAX_REPOS = 100;     // the most GitHub returns in one request
 const TOP_LANGUAGES = 5;   // languages shown in the statistics
+const TOP_STARRED = 5;     // repos shown in the bar chart
+
+// Chart colors (readable on the dark background)
+const CHART_COLORS = ["#3ddc97", "#5ab0ff", "#f0b429", "#ff7b72", "#b794f6"];
+const OTHER_COLOR = "#6b7684";
 
 // GitHub usernames: letters, numbers and single hyphens, up to 39 characters
 const USERNAME_PATTERN = /^[a-z\d](?:[a-z\d-]{0,38})$/i;
@@ -16,6 +21,15 @@ const grid = document.getElementById("card-grid");
 const languagesSection = document.getElementById("languages");
 const languageList = document.getElementById("language-list");
 const languageNote = document.getElementById("language-note");
+
+const chartsSection = document.getElementById("charts");
+const languageCard = document.getElementById("language-card");
+const languageCanvas = document.getElementById("language-chart");
+const starsCard = document.getElementById("stars-card");
+const starsWrap = document.getElementById("stars-wrap");
+const starsCanvas = document.getElementById("stars-chart");
+const starsEmpty = document.getElementById("stars-empty");
+const chartNote = document.getElementById("chart-note");
 
 const reposSection = document.getElementById("repos");
 const reposMessage = document.getElementById("repos-message");
@@ -33,6 +47,11 @@ let repos = [];
 let totalPublicRepos = 0;
 let sortMode = "stars";
 let visibleCount = PAGE_SIZE;
+
+// Chart instances (kept so they can be destroyed before new ones are drawn)
+let languageChart = null;
+let starsChart = null;
+let chartDefaultsSet = false;
 
 // An error whose message is safe and friendly to show to the user
 class AppError extends Error {}
@@ -383,6 +402,207 @@ function clearLanguages() {
   languageNote.textContent = "";
 }
 
+/* ---------- Charts (Chart.js) ---------- */
+
+// If the CDN is blocked or offline, Chart doesn't exist. Check before using it.
+function chartsAvailable() {
+  return typeof Chart !== "undefined";
+}
+
+// Runs once: colors and fonts that match the page
+function setChartDefaults() {
+  if (chartDefaultsSet) return;
+  chartDefaultsSet = true;
+
+  Chart.defaults.color = "#9aa5b1";
+  Chart.defaults.borderColor = "#2a313c";
+  Chart.defaults.font.family = getComputedStyle(document.body).fontFamily;
+
+  if (window.matchMedia("(prefers-reduced-motion: reduce)").matches) {
+    Chart.defaults.animation = false;
+  }
+}
+
+// Destroys old charts. Without this, Chart.js keeps drawing on the same
+// canvas and you get "Canvas is already in use" errors and ghost charts.
+function destroyCharts() {
+  if (languageChart) {
+    languageChart.destroy();
+    languageChart = null;
+  }
+  if (starsChart) {
+    starsChart.destroy();
+    starsChart = null;
+  }
+
+  // Safety net: destroy anything still attached to these canvases
+  if (chartsAvailable()) {
+    [languageCanvas, starsCanvas].forEach((canvas) => {
+      const leftover = Chart.getChart(canvas);
+      if (leftover) leftover.destroy();
+    });
+  }
+}
+
+function createLanguageChart() {
+  const { stats, total } = getLanguageStats(repos);
+
+  languageCard.hidden = total === 0;
+  if (total === 0) return;
+
+  const top = stats.slice(0, TOP_LANGUAGES);
+  const otherCount = stats
+    .slice(TOP_LANGUAGES)
+    .reduce((sum, stat) => sum + stat.count, 0);
+
+  const labels = top.map((stat) => stat.language);
+  const data = top.map((stat) => stat.count);
+  const colors = top.map((stat, index) => CHART_COLORS[index]);
+
+  // Group everything after the top 5 into one "Other" slice
+  if (otherCount > 0) {
+    labels.push("Other");
+    data.push(otherCount);
+    colors.push(OTHER_COLOR);
+  }
+
+  languageCanvas.setAttribute(
+    "aria-label",
+    `Doughnut chart of languages by repository count: ${labels
+      .map((label, index) => `${label} ${data[index]}`)
+      .join(", ")}.`
+  );
+
+  languageChart = new Chart(languageCanvas, {
+    type: "doughnut",
+    data: {
+      labels,
+      datasets: [
+        {
+          data,
+          backgroundColor: colors,
+          borderColor: "#161b22",
+          borderWidth: 2,
+        },
+      ],
+    },
+    options: {
+      responsive: true,
+      maintainAspectRatio: false,
+      cutout: "62%",
+      plugins: {
+        legend: {
+          position: "bottom",
+          labels: { boxWidth: 12, padding: 14 },
+        },
+        tooltip: {
+          callbacks: {
+            label: (context) => {
+              const count = context.parsed;
+              const percent = Math.round((count / total) * 100);
+              return ` ${context.label}: ${count} ${pluralize(count, "repo", "repos")} (${percent}%)`;
+            },
+          },
+        },
+      },
+    },
+  });
+}
+
+function createStarsChart() {
+  const top = sortRepos(repos, "stars")
+    .filter((repo) => (repo.stargazers_count || 0) > 0)
+    .slice(0, TOP_STARRED);
+
+  // No starred repos: show a message instead of an empty chart
+  starsWrap.hidden = top.length === 0;
+  starsEmpty.hidden = top.length > 0;
+  if (top.length === 0) return;
+
+  const labels = top.map((repo) => cleanText(repo.name));
+  const data = top.map((repo) => repo.stargazers_count);
+
+  starsCanvas.setAttribute(
+    "aria-label",
+    `Bar chart of top repositories by stars: ${labels
+      .map((label, index) => `${label} ${data[index]}`)
+      .join(", ")}.`
+  );
+
+  starsChart = new Chart(starsCanvas, {
+    type: "bar",
+    data: {
+      labels,
+      datasets: [
+        {
+          label: "Stars",
+          data,
+          backgroundColor: CHART_COLORS[0],
+          borderRadius: 4,
+        },
+      ],
+    },
+    options: {
+      indexAxis: "y", // horizontal bars, so long repo names stay readable
+      responsive: true,
+      maintainAspectRatio: false,
+      plugins: {
+        legend: { display: false },
+        tooltip: {
+          callbacks: {
+            label: (context) =>
+              ` ${context.parsed.x.toLocaleString()} ${pluralize(context.parsed.x, "star", "stars")}`,
+          },
+        },
+      },
+      scales: {
+        x: {
+          beginAtZero: true,
+          ticks: { precision: 0 }, // whole numbers only: you can't have half a star
+        },
+        y: {
+          grid: { display: false },
+          ticks: {
+            // Shorten very long repo names so they don't squash the bars
+            callback(value) {
+              const label = this.getLabelForValue(value);
+              return label.length > 18 ? `${label.slice(0, 17)}…` : label;
+            },
+          },
+        },
+      },
+    },
+  });
+}
+
+function renderCharts() {
+  destroyCharts(); // always clear the old charts first
+
+  chartsSection.hidden = false;
+
+  if (!chartsAvailable()) {
+    languageCard.hidden = true;
+    starsCard.hidden = true;
+    chartNote.textContent = "Charts couldn't load. Check your internet connection and refresh the page.";
+    chartNote.hidden = false;
+    return;
+  }
+
+  chartNote.hidden = true;
+  starsCard.hidden = false;
+
+  setChartDefaults();
+  createLanguageChart();
+  createStarsChart();
+}
+
+function clearCharts() {
+  destroyCharts();
+  chartsSection.hidden = true;
+  chartNote.hidden = true;
+  chartNote.textContent = "";
+}
+
 /* ---------- Repositories ---------- */
 
 // Returns a sorted COPY. sort() changes the array it's called on, so never sort the original.
@@ -497,6 +717,7 @@ function clearRepos() {
   visibleCount = PAGE_SIZE;
 
   clearLanguages();
+  clearCharts();
 
   reposSection.hidden = true;
   hideMessage(reposMessage);
@@ -528,6 +749,7 @@ async function loadRepos(username, publicRepoCount, requestId) {
 
     hideMessage(reposMessage);
     renderLanguages();
+    renderCharts();
     renderRepos();
   } catch (error) {
     if (requestId !== latestRequest) return;
@@ -562,64 +784,4 @@ function handleShowMore() {
 /* ---------- Search ---------- */
 
 async function handleSubmit(event) {
-  event.preventDefault(); // stop the page from reloading
-
-  const username = cleanUsername(input.value);
-  input.value = username; // show the cleaned-up version
-
-  clearRepos();
-
-  if (!username) {
-    grid.replaceChildren();
-    showMessage(message, "Type a GitHub username to search.", { isError: true });
-    input.focus();
-    return;
-  }
-
-  if (!USERNAME_PATTERN.test(username)) {
-    grid.replaceChildren();
-    showMessage(message, "Enter a valid GitHub username (letters, numbers and hyphens only).", {
-      isError: true,
-    });
-    input.focus();
-    return;
-  }
-
-  const requestId = ++latestRequest;
-
-  grid.replaceChildren();
-  showMessage(message, `Loading ${username}…`, { loading: true });
-  searchButton.disabled = true;
-
-  try {
-    const user = await fetchUser(username);
-    if (requestId !== latestRequest) return; // a newer search replaced this one
-
-    console.log(user);
-    renderUser(user);
-
-    // Not awaited on purpose: the profile is already on screen, and the
-    // repos fill in below it. loadRepos handles its own errors.
-    loadRepos(username, user.public_repos, requestId);
-  } catch (error) {
-    if (requestId !== latestRequest) return;
-
-    console.error(error);
-
-    grid.replaceChildren();
-    showMessage(
-      message,
-      error instanceof AppError ? error.message : "Something went wrong. Please try again.",
-      { isError: true }
-    );
-  } finally {
-    if (requestId === latestRequest) searchButton.disabled = false;
-  }
-}
-
-// One listener covers both clicking "Search" and pressing Enter
-form.addEventListener("submit", handleSubmit);
-sortSelect.addEventListener("change", handleSortChange);
-showMoreButton.addEventListener("click", handleShowMore);
-
-sortSelect.value = sortMode;
+  event.preventDefault(); // stop the page from

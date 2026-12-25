@@ -294,6 +294,46 @@ main {
   color: var(--color-text-muted);
 }
 
+/* Charts */
+.charts { margin-top: var(--space-xl); }
+
+.charts-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(18rem, 1fr));
+  gap: var(--space-md);
+}
+
+.chart-card {
+  margin: 0;
+  min-width: 0; /* lets the chart shrink on narrow screens */
+  padding: var(--space-md);
+  background: var(--color-surface);
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius);
+}
+
+.chart-card figcaption {
+  margin-bottom: var(--space-md);
+  font-weight: 600;
+}
+
+/* Chart.js needs a sized, position:relative parent to size the canvas */
+.chart-wrap {
+  position: relative;
+  height: 18rem;
+}
+
+.chart-empty,
+.chart-note {
+  font-size: 0.875rem;
+  color: var(--color-text-muted);
+}
+
+.chart-note {
+  margin-top: var(--space-md);
+  text-align: center;
+}
+
 /* Repositories */
 .repos { margin-top: var(--space-xl); }
 
@@ -402,4 +442,5 @@ main {
 @media (max-width: 30rem) {
   .logo { font-size: 1.75rem; }
   .search-form { flex-direction: column; }
+  .chart-wrap { height: 16rem; }
 }

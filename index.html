@@ -42,6 +42,29 @@
       <p class="languages-note" id="language-note"></p>
     </section>
 
+    <section class="charts" id="charts" aria-labelledby="charts-heading" hidden>
+      <h2 id="charts-heading" class="visually-hidden">Charts</h2>
+
+      <div class="charts-grid">
+        <figure class="chart-card" id="language-card">
+          <figcaption>Languages by repository count</figcaption>
+          <div class="chart-wrap">
+            <canvas id="language-chart" role="img" aria-label="Doughnut chart of languages"></canvas>
+          </div>
+        </figure>
+
+        <figure class="chart-card" id="stars-card">
+          <figcaption>Top 5 repositories by stars</figcaption>
+          <div class="chart-wrap" id="stars-wrap">
+            <canvas id="stars-chart" role="img" aria-label="Bar chart of top repositories by stars"></canvas>
+          </div>
+          <p class="chart-empty" id="stars-empty" hidden>None of these repositories have stars yet.</p>
+        </figure>
+      </div>
+
+      <p class="chart-note" id="chart-note" hidden></p>
+    </section>
+
     <section class="repos" id="repos" aria-labelledby="repos-heading" hidden>
       <div class="repos-header">
         <h2 id="repos-heading">Repositories</h2>
@@ -67,6 +90,8 @@
     <p>Data from the GitHub public API.</p>
   </footer>
 
+  <!-- Chart.js must load BEFORE script.js -->
+  <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.1/dist/chart.umd.js"></script>
   <script src="script.js"></script>
 </body>
 </html>
