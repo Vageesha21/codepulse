@@ -5,6 +5,31 @@ const MAX_REPOS = 100;     // the most GitHub returns in one request
 const TOP_LANGUAGES = 5;   // languages shown in the statistics
 const TOP_STARRED = 5;     // repos shown in the bar chart
 
+// Developer Score: four parts, each worth up to 25 points (4 x 25 = 100).
+// Each part grows in a straight line and stops growing at its cap.
+const POINTS_PER_PART = 25;
+const ACTIVITY_DAYS = 90;
+const SCORE_PARTS = [
+  { key: "repos", label: "Repositories", unit: "public repos", cap: 30 },
+  { key: "stars", label: "Stars earned", unit: "total stars", cap: 100 },
+  { key: "followers", label: "Followers", unit: "followers", cap: 50 },
+  {
+    key: "activity",
+    label: "Recent activity",
+    unit: `repos pushed in the last ${ACTIVITY_DAYS} days`,
+    cap: 5,
+  },
+];
+
+// Highest tier first: find() returns the first one the score reaches
+const SCORE_TIERS = [
+  { min: 80, label: "Standout" },
+  { min: 60, label: "Strong" },
+  { min: 40, label: "Established" },
+  { min: 20, label: "Growing" },
+  { min: 0, label: "Getting started" },
+];
+
 // Chart colors (readable on the dark background)
 const CHART_COLORS = ["#3ddc97", "#5ab0ff", "#f0b429", "#ff7b72", "#b794f6"];
 const OTHER_COLOR = "#6b7684";
@@ -17,6 +42,17 @@ const input = document.getElementById("username");
 const searchButton = form.querySelector("button");
 const message = document.getElementById("empty-state");
 const grid = document.getElementById("card-grid");
+
+const insightsSection = document.getElementById("insights");
+const scoreValue = document.getElementById("score-value");
+const scoreTier = document.getElementById("score-tier");
+const scoreBarFill = document.getElementById("score-bar-fill");
+const scoreInfo = document.getElementById("score-info");
+const scoreInfoButton = document.getElementById("score-info-button");
+const scorePanel = document.getElementById("score-panel");
+const scoreParts = document.getElementById("score-parts");
+const insightGrid = document.getElementById("insight-grid");
+const insightsNote = document.getElementById("insights-note");
 
 const languagesSection = document.getElementById("languages");
 const languageList = document.getElementById("language-list");
@@ -42,7 +78,8 @@ const showMoreButton = document.getElementById("show-more");
 // Used to ignore an old response if the user searches again before it arrives
 let latestRequest = 0;
 
-// Repository state
+// Profile and repository state
+let profile = null;
 let repos = [];
 let totalPublicRepos = 0;
 let sortMode = "stars";
@@ -296,6 +333,207 @@ function createProfileCard(user) {
 function renderUser(user) {
   hideMessage(message);
   grid.replaceChildren(createProfileCard(user));
+}
+
+/* ---------- Developer insights ---------- */
+
+// Whole months between the account's creation date and now (calendar math)
+function getAccountAge(createdAt) {
+  const created = new Date(createdAt);
+  if (Number.isNaN(created.getTime())) return null;
+
+  const now = new Date();
+  let months =
+    (now.getFullYear() - created.getFullYear()) * 12 +
+    (now.getMonth() - created.getMonth());
+
+  // If this month's day hasn't arrived yet, the last month isn't complete
+  if (now.getDate() < created.getDate()) months -= 1;
+
+  return { months: Math.max(0, months) };
+}
+
+function formatAccountAge(age) {
+  if (!age) return "—";
+  if (age.months < 1) return "Under 1 month";
+  if (age.months < 12) {
+    return `${age.months} ${pluralize(age.months, "month", "months")}`;
+  }
+
+  // toFixed() returns a string, so wrap it in Number() to drop a trailing ".0"
+  const years = Number((age.months / 12).toFixed(1));
+  return `${years.toLocaleString()} ${pluralize(years, "year", "years")}`;
+}
+
+function formatAverage(value) {
+  return Number(value.toFixed(1)).toLocaleString();
+}
+
+// Repos pushed to within the last `days` days. Date.parse(null) is NaN, and
+// NaN >= anything is false, so repos with no push date are simply not counted.
+function countRecentRepos(list, days) {
+  const cutoff = Date.now() - days * 24 * 60 * 60 * 1000;
+  return list.filter((repo) => Date.parse(repo.pushed_at) >= cutoff).length;
+}
+
+function getInsights(user, list, publicRepoCount) {
+  // Adds up one numeric field across all repos, ignoring missing values
+  const sum = (key) =>
+    list.reduce((total, repo) => total + (Number(repo[key]) || 0), 0);
+
+  const totalStars = sum("stargazers_count");
+  const totalForks = sum("forks_count");
+  const { stats } = getLanguageStats(list);
+
+  return {
+    totalStars,
+    totalForks,
+    averageStars: list.length ? totalStars / list.length : 0,
+    topLanguage: stats[0] || null,
+    age: getAccountAge(user.created_at),
+    // The numbers the score formula uses
+    scoreInputs: {
+      repos: publicRepoCount,
+      stars: totalStars,
+      followers: Number(user.followers) || 0,
+      activity: countRecentRepos(list, ACTIVITY_DAYS),
+    },
+  };
+}
+
+// points = min(value / cap, 1) x 25. Dividing by the cap gives 0 to 1,
+// min() stops it at 1, and multiplying scales it to the part's 25 points.
+function calculateScore(inputs) {
+  const parts = SCORE_PARTS.map((part) => {
+    const value = Math.max(0, Number(inputs[part.key]) || 0);
+    const points = Math.min(value / part.cap, 1) * POINTS_PER_PART;
+    return { ...part, value, points };
+  });
+
+  const score = Math.round(parts.reduce((total, part) => total + part.points, 0));
+  return { score, parts };
+}
+
+function getTier(score) {
+  const tier = SCORE_TIERS.find((item) => score >= item.min);
+  return tier ? tier.label : "";
+}
+
+function createInsightCard(label, value, hint, isText) {
+  const card = document.createElement("div");
+  card.className = "insight-card";
+
+  const term = document.createElement("dt");
+  term.textContent = label;
+
+  const description = document.createElement("dd");
+  description.className = isText ? "insight-value is-text" : "insight-value";
+  description.textContent = value;
+
+  card.append(term, description);
+
+  if (hint) {
+    const note = document.createElement("dd");
+    note.className = "insight-hint";
+    note.textContent = hint;
+    card.append(note);
+  }
+
+  return card;
+}
+
+function createScorePartItem(part) {
+  const item = document.createElement("li");
+
+  const text = document.createElement("span");
+  text.className = "score-part-text";
+
+  const name = document.createElement("strong");
+  name.textContent = part.label;
+
+  const detail = document.createElement("span");
+  detail.className = "score-part-detail";
+  detail.textContent = `${formatNumber(part.value)} ${part.unit} (cap ${part.cap})`;
+
+  text.append(name, detail);
+
+  const points = document.createElement("span");
+  points.className = "score-points";
+  points.textContent = `${Number(part.points.toFixed(1))} pts`;
+
+  item.append(text, points);
+  return item;
+}
+
+function setScorePanel(open) {
+  scorePanel.hidden = !open;
+  scoreInfoButton.setAttribute("aria-expanded", String(open));
+}
+
+function renderInsights() {
+  if (!profile) return;
+
+  const insights = getInsights(profile, repos, totalPublicRepos);
+  const { score, parts } = calculateScore(insights.scoreInputs);
+
+  scoreValue.textContent = score;
+  scoreTier.textContent = getTier(score);
+  scoreBarFill.style.width = `${score}%`;
+  scoreParts.replaceChildren(...parts.map(createScorePartItem));
+
+  const topLanguage = insights.topLanguage;
+  const joined = formatDate(profile.created_at);
+
+  insightGrid.replaceChildren(
+    createInsightCard("Total stars", formatNumber(insights.totalStars)),
+    createInsightCard("Total forks", formatNumber(insights.totalForks)),
+    createInsightCard(
+      "Most used language",
+      topLanguage ? topLanguage.language : "—",
+      topLanguage
+        ? `${topLanguage.count} ${pluralize(topLanguage.count, "repo", "repos")}`
+        : "",
+      true
+    ),
+    createInsightCard(
+      "Account age",
+      formatAccountAge(insights.age),
+      joined ? `Joined ${joined}` : ""
+    ),
+    createInsightCard("Average stars per repo", formatAverage(insights.averageStars))
+  );
+
+  // GitHub returns at most 100 repos per request, so be upfront about it
+  if (totalPublicRepos > repos.length) {
+    insightsNote.textContent = `Stars, forks and languages come from the ${repos.length} most recently updated repositories (of ${totalPublicRepos.toLocaleString()}). The repository count in the score uses the full total.`;
+    insightsNote.hidden = false;
+  } else {
+    insightsNote.hidden = true;
+    insightsNote.textContent = "";
+  }
+
+  insightsSection.hidden = false;
+}
+
+function clearInsights() {
+  insightsSection.hidden = true;
+  insightGrid.replaceChildren();
+  scoreParts.replaceChildren();
+  insightsNote.hidden = true;
+  insightsNote.textContent = "";
+  setScorePanel(false);
+}
+
+function handleScoreInfoClick() {
+  setScorePanel(scorePanel.hidden); // open if closed, close if open
+}
+
+// Esc closes the explanation and returns focus to its button
+function handleScoreInfoKeydown(event) {
+  if (event.key === "Escape" && !scorePanel.hidden) {
+    setScorePanel(false);
+    scoreInfoButton.focus();
+  }
 }
 
 /* ---------- Language statistics ---------- */
@@ -712,10 +950,12 @@ function renderRepos() {
 }
 
 function clearRepos() {
+  profile = null;
   repos = [];
   totalPublicRepos = 0;
   visibleCount = PAGE_SIZE;
 
+  clearInsights();
   clearLanguages();
   clearCharts();
 
@@ -727,8 +967,9 @@ function clearRepos() {
   sortField.hidden = false;
 }
 
-async function loadRepos(username, publicRepoCount, requestId) {
+async function loadRepos(username, user, requestId) {
   clearRepos();
+  profile = user; // set after clearRepos(), which resets it
   reposSection.hidden = false;
   showMessage(reposMessage, "Loading repositories…", { loading: true });
 
@@ -738,16 +979,18 @@ async function loadRepos(username, publicRepoCount, requestId) {
 
     console.log(data);
     repos = data;
-    totalPublicRepos = Number(publicRepoCount) || data.length;
+    totalPublicRepos = Number(user.public_repos) || data.length;
     visibleCount = PAGE_SIZE;
 
     if (repos.length === 0) {
       sortField.hidden = true;
       showMessage(reposMessage, "This user has no public repositories yet.");
+      renderInsights(); // followers and account age still count
       return;
     }
 
     hideMessage(reposMessage);
+    renderInsights();
     renderLanguages();
     renderCharts();
     renderRepos();
@@ -784,4 +1027,66 @@ function handleShowMore() {
 /* ---------- Search ---------- */
 
 async function handleSubmit(event) {
-  event.preventDefault(); // stop the page from
+  event.preventDefault(); // stop the page from reloading
+
+  const username = cleanUsername(input.value);
+  input.value = username; // show the cleaned-up version
+
+  clearRepos();
+
+  if (!username) {
+    grid.replaceChildren();
+    showMessage(message, "Type a GitHub username to search.", { isError: true });
+    input.focus();
+    return;
+  }
+
+  if (!USERNAME_PATTERN.test(username)) {
+    grid.replaceChildren();
+    showMessage(message, "Enter a valid GitHub username (letters, numbers and hyphens only).", {
+      isError: true,
+    });
+    input.focus();
+    return;
+  }
+
+  const requestId = ++latestRequest;
+
+  grid.replaceChildren();
+  showMessage(message, `Loading ${username}…`, { loading: true });
+  searchButton.disabled = true;
+
+  try {
+    const user = await fetchUser(username);
+    if (requestId !== latestRequest) return; // a newer search replaced this one
+
+    console.log(user);
+    renderUser(user);
+
+    // Not awaited on purpose: the profile is already on screen, and the
+    // repos fill in below it. loadRepos handles its own errors.
+    loadRepos(username, user, requestId);
+  } catch (error) {
+    if (requestId !== latestRequest) return;
+
+    console.error(error);
+
+    grid.replaceChildren();
+    showMessage(
+      message,
+      error instanceof AppError ? error.message : "Something went wrong. Please try again.",
+      { isError: true }
+    );
+  } finally {
+    if (requestId === latestRequest) searchButton.disabled = false;
+  }
+}
+
+// One listener covers both clicking "Search" and pressing Enter
+form.addEventListener("submit", handleSubmit);
+sortSelect.addEventListener("change", handleSortChange);
+showMoreButton.addEventListener("click", handleShowMore);
+scoreInfoButton.addEventListener("click", handleScoreInfoClick);
+scoreInfo.addEventListener("keydown", handleScoreInfoKeydown);
+
+sortSelect.value = sortMode;

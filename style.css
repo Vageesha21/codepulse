@@ -229,6 +229,175 @@ main {
   color: var(--color-text-muted);
 }
 
+/* Developer insights */
+.insights { margin-top: var(--space-xl); }
+
+.insights h2 {
+  font-size: 1.25rem;
+  margin-bottom: var(--space-md);
+}
+
+.score-card {
+  display: grid;
+  grid-template-columns: auto 1fr;
+  gap: var(--space-lg);
+  align-items: center;
+  padding: var(--space-lg);
+  background: var(--color-surface);
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius);
+}
+
+.score-label {
+  font-size: 0.875rem;
+  font-weight: 600;
+  color: var(--color-text-muted);
+}
+
+.score-value {
+  font-family: var(--font-mono);
+  font-size: 3.5rem;
+  font-weight: 700;
+  line-height: 1.1;
+  color: var(--color-accent);
+}
+
+.score-max {
+  font-size: 1rem;
+  font-weight: 400;
+  color: var(--color-text-muted);
+}
+
+.score-tier { font-weight: 600; }
+
+.score-side {
+  display: grid;
+  gap: var(--space-sm);
+  min-width: 0;
+}
+
+.score-bar {
+  height: 0.75rem;
+  background: var(--color-border);
+  border-radius: 999px;
+  overflow: hidden;
+}
+
+.score-bar-fill {
+  display: block;
+  height: 100%;
+  min-width: 0.25rem;
+  background: var(--color-accent);
+  border-radius: 999px;
+}
+
+.score-info-button {
+  justify-self: start;
+  padding: var(--space-xs) 0;
+  font: inherit;
+  font-size: 0.875rem;
+  color: var(--color-accent);
+  background: none;
+  border: 0;
+  text-decoration: underline;
+  cursor: pointer;
+}
+
+.score-panel {
+  display: grid;
+  gap: var(--space-sm);
+  padding: var(--space-md);
+  font-size: 0.875rem;
+  color: var(--color-text-muted);
+  background: var(--color-bg);
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius);
+}
+
+.score-parts {
+  display: grid;
+  gap: var(--space-sm);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.score-parts li {
+  display: flex;
+  justify-content: space-between;
+  align-items: baseline;
+  gap: var(--space-md);
+}
+
+.score-part-text {
+  display: grid;
+  min-width: 0;
+}
+
+.score-part-text strong { color: var(--color-text); }
+.score-part-detail { font-size: 0.8125rem; overflow-wrap: anywhere; }
+
+.score-points {
+  flex-shrink: 0;
+  font-family: var(--font-mono);
+  color: var(--color-accent);
+}
+
+.score-disclaimer { font-size: 0.8125rem; }
+
+.insight-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(10rem, 1fr));
+  gap: var(--space-md);
+  margin: var(--space-md) 0 0;
+}
+
+.insight-card {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-xs);
+  min-width: 0;
+  margin: 0;
+  padding: var(--space-md);
+  background: var(--color-surface);
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius);
+}
+
+/* The DOM order is label, value, hint (valid for a <dl>).
+   "order" shows the value first, then the label, then the hint. */
+.insight-card dt {
+  order: 2;
+  margin: 0;
+  font-size: 0.8125rem;
+  font-weight: 600;
+  color: var(--color-text-muted);
+}
+
+.insight-card dd { margin: 0; }
+
+.insight-value {
+  order: 1;
+  font-size: 1.5rem;
+  font-weight: 700;
+  line-height: 1.2;
+  overflow-wrap: anywhere;
+}
+
+.insight-value.is-text { font-size: 1.125rem; }
+
+.insight-hint {
+  order: 3;
+  font-size: 0.8125rem;
+  color: var(--color-text-muted);
+}
+
+.insights-note {
+  margin-top: var(--space-md);
+  font-size: 0.8125rem;
+  color: var(--color-text-muted);
+}
+
 /* Language statistics */
 .languages {
   width: 100%;
@@ -436,6 +605,14 @@ main {
   font-size: 0.875rem;
   color: var(--color-text-muted);
   border-top: 1px solid var(--color-border);
+}
+
+/* Narrow screens: stack the score card */
+@media (max-width: 36rem) {
+  .score-card {
+    grid-template-columns: 1fr;
+    padding: var(--space-md);
+  }
 }
 
 /* Phones: stack the search bar */

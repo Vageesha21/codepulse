@@ -36,6 +36,47 @@
       <div class="card-grid" id="card-grid"></div>
     </section>
 
+    <section class="insights" id="insights" aria-labelledby="insights-heading" hidden>
+      <h2 id="insights-heading">Developer insights</h2>
+
+      <div class="score-card">
+        <div class="score-main">
+          <p class="score-label">Developer Score</p>
+          <p class="score-value"><span id="score-value">0</span><span class="score-max"> / 100</span></p>
+          <p class="score-tier" id="score-tier"></p>
+        </div>
+
+        <div class="score-side" id="score-info">
+          <div class="score-bar" aria-hidden="true">
+            <span class="score-bar-fill" id="score-bar-fill"></span>
+          </div>
+
+          <button
+            type="button"
+            class="score-info-button"
+            id="score-info-button"
+            aria-expanded="false"
+            aria-controls="score-panel"
+          >How is this calculated?</button>
+
+          <div class="score-panel" id="score-panel" hidden>
+            <p>
+              The score adds up four parts. Each part is worth up to 25 points,
+              grows in a straight line, and stops growing at its cap.
+            </p>
+            <ul class="score-parts" id="score-parts"></ul>
+            <p class="score-disclaimer">
+              A fun summary of public GitHub activity, not a measure of skill.
+            </p>
+          </div>
+        </div>
+      </div>
+
+      <dl class="insight-grid" id="insight-grid"></dl>
+
+      <p class="insights-note" id="insights-note" hidden></p>
+    </section>
+
     <section class="languages" id="languages" aria-labelledby="languages-heading" hidden>
       <h2 id="languages-heading">Top languages</h2>
       <ul class="language-list" id="language-list"></ul>
