@@ -5,6 +5,16 @@ const MAX_REPOS = 100;     // the most GitHub returns in one request
 const TOP_LANGUAGES = 5;   // languages shown in the statistics
 const TOP_STARRED = 5;     // repos shown in the bar chart
 
+// Recent activity: fetch a few extra events, then show the newest 10 that are usable
+const ACTIVITY_FETCH = 30;
+const ACTIVITY_COUNT = 10;
+
+// Contribution graph image (third-party service). The color is a hex code without "#".
+const GRAPH_URL = "https://ghchart.rshah.org/";
+const GRAPH_COLOR = "3ddc97";
+const GRAPH_NOTE =
+  "Image from ghchart.rshah.org, a free third-party service. It receives the username when your browser loads the image.";
+
 // Developer Score: four parts, each worth up to 25 points (4 x 25 = 100).
 // Each part grows in a straight line and stops growing at its cap.
 const POINTS_PER_PART = 25;
@@ -66,6 +76,16 @@ const starsWrap = document.getElementById("stars-wrap");
 const starsCanvas = document.getElementById("stars-chart");
 const starsEmpty = document.getElementById("stars-empty");
 const chartNote = document.getElementById("chart-note");
+
+const activitySection = document.getElementById("activity");
+const activityMessage = document.getElementById("activity-message");
+const timeline = document.getElementById("timeline");
+const activityNote = document.getElementById("activity-note");
+
+const graphSection = document.getElementById("graph");
+const graphFrame = document.getElementById("graph-frame");
+const graphImage = document.getElementById("graph-image");
+const graphNote = document.getElementById("graph-note");
 
 const reposSection = document.getElementById("repos");
 const reposMessage = document.getElementById("repos-message");
@@ -138,6 +158,31 @@ function pluralize(count, singular, plural) {
   return count === 1 ? singular : plural;
 }
 
+// "2026-12-25T10:00:00Z" -> "2 days ago". Future dates (a wrong clock) say "just now".
+function timeAgo(isoString) {
+  const then = Date.parse(isoString);
+  if (Number.isNaN(then)) return "";
+
+  const seconds = Math.floor((Date.now() - then) / 1000);
+  if (seconds < 60) return "just now";
+
+  // Biggest unit first: the first one that fits at least once wins
+  const units = [
+    ["year", 365 * 24 * 60 * 60],
+    ["month", 30 * 24 * 60 * 60],
+    ["week", 7 * 24 * 60 * 60],
+    ["day", 24 * 60 * 60],
+    ["hour", 60 * 60],
+    ["minute", 60],
+  ];
+
+  for (const [name, size] of units) {
+    const value = Math.floor(seconds / size);
+    if (value >= 1) return `${value} ${pluralize(value, name, `${name}s`)} ago`;
+  }
+  return "just now";
+}
+
 /* ---------- Fetching ---------- */
 
 function rateLimitMessage(response) {
@@ -202,6 +247,14 @@ async function fetchRepos(username) {
   const data = await fetchJson(
     `${API_URL}${encodeURIComponent(username)}/repos?per_page=${MAX_REPOS}&sort=updated`,
     "Couldn't find repositories for this user."
+  );
+  return Array.isArray(data) ? data : [];
+}
+
+async function fetchEvents(username) {
+  const data = await fetchJson(
+    `${API_URL}${encodeURIComponent(username)}/events/public?per_page=${ACTIVITY_FETCH}`,
+    "Couldn't find activity for this user."
   );
   return Array.isArray(data) ? data : [];
 }
@@ -841,6 +894,253 @@ function clearCharts() {
   chartNote.textContent = "";
 }
 
+/* ---------- Recent activity ---------- */
+
+// "owner/repo" -> a safe GitHub link, or null if the name looks wrong
+function repoUrl(fullName) {
+  const parts = cleanText(fullName).split("/");
+  if (parts.length !== 2 || !parts[0] || !parts[1]) return null;
+  return `https://github.com/${parts.map(encodeURIComponent).join("/")}`;
+}
+
+// "refs/heads/main" -> "main"
+function shortRef(ref) {
+  return cleanText(ref).replace(/^refs\/(heads|tags)\//, "");
+}
+
+// Commit count for a push. Some events don't include one, so this can be 0.
+function pushCommitCount(payload) {
+  const size = Number(payload.size);
+  if (Number.isFinite(size) && size > 0) return size;
+  return Array.isArray(payload.commits) ? payload.commits.length : 0;
+}
+
+const ACTION_WORDS = { opened: "Opened", closed: "Closed", reopened: "Reopened" };
+
+// Every event type has a different payload shape. This turns each one into
+// { icon, before, after }, which reads: "<before> <repo link><after>"
+function describeEvent(event) {
+  const payload = event.payload || {};
+  const action = cleanText(payload.action);
+
+  switch (event.type) {
+    case "PushEvent": {
+      const count = pushCommitCount(payload);
+      const branch = shortRef(payload.ref);
+      return {
+        icon: "↑",
+        before: count
+          ? `Pushed ${count} ${pluralize(count, "commit", "commits")} to`
+          : "Pushed to",
+        after: branch ? ` (${branch})` : "",
+      };
+    }
+
+    case "WatchEvent":
+      return { icon: "★", before: "Starred" };
+
+    case "PullRequestEvent": {
+      const pr = payload.pull_request || {};
+      const number = payload.number || pr.number;
+      const merged = action === "closed" && pr.merged === true;
+      const verb = merged ? "Merged" : ACTION_WORDS[action] || "Updated";
+      const what = number ? `pull request #${number}` : "a pull request";
+      return { icon: "⇄", before: `${verb} ${what} in` };
+    }
+
+    case "PullRequestReviewEvent":
+      return { icon: "⇄", before: "Reviewed a pull request in" };
+
+    case "PullRequestReviewCommentEvent":
+      return { icon: "⇄", before: "Commented on a pull request in" };
+
+    case "IssuesEvent": {
+      const number = payload.issue && payload.issue.number;
+      const verb = ACTION_WORDS[action] || "Updated";
+      return { icon: "!", before: number ? `${verb} issue #${number} in` : `${verb} an issue in` };
+    }
+
+    case "IssueCommentEvent": {
+      const number = payload.issue && payload.issue.number;
+      return { icon: "!", before: number ? `Commented on #${number} in` : "Commented in" };
+    }
+
+    case "CommitCommentEvent":
+      return { icon: "!", before: "Commented on a commit in" };
+
+    case "CreateEvent": {
+      const type = cleanText(payload.ref_type);
+      const ref = shortRef(payload.ref);
+      if (type === "repository") return { icon: "+", before: "Created repository" };
+      if (type && ref) return { icon: "+", before: `Created ${type} ${ref} in` };
+      return { icon: "+", before: "Created something in" };
+    }
+
+    case "DeleteEvent": {
+      const type = cleanText(payload.ref_type) || "item";
+      const ref = shortRef(payload.ref);
+      return { icon: "−", before: ref ? `Deleted ${type} ${ref} from` : `Deleted a ${type} from` };
+    }
+
+    case "ForkEvent":
+      return { icon: "⑂", before: "Forked" };
+
+    case "ReleaseEvent": {
+      const tag = payload.release && cleanText(payload.release.tag_name);
+      return { icon: "▲", before: tag ? `Released ${tag} in` : "Published a release in" };
+    }
+
+    case "PublicEvent":
+      return { icon: "◎", before: "Made", after: " public" };
+
+    case "MemberEvent":
+      return { icon: "+", before: "Was added to" };
+
+    default:
+      return { icon: "•", before: "Was active in" };
+  }
+}
+
+function createTimelineItem(event) {
+  const info = describeEvent(event);
+
+  const item = document.createElement("li");
+  item.className = "timeline-item";
+
+  const icon = document.createElement("span");
+  icon.className = "timeline-icon";
+  icon.setAttribute("aria-hidden", "true");
+  icon.textContent = info.icon;
+
+  const body = document.createElement("div");
+  body.className = "timeline-body";
+
+  const text = document.createElement("p");
+  text.className = "timeline-text";
+  text.append(`${info.before} `);
+
+  const repoName = cleanText(event.repo && event.repo.name);
+  const url = repoUrl(repoName);
+  if (url) {
+    const link = document.createElement("a");
+    link.href = url;
+    link.target = "_blank";
+    link.rel = "noopener noreferrer";
+    link.textContent = repoName;
+    text.append(link);
+  } else {
+    text.append(repoName || "a repository");
+  }
+
+  if (info.after) text.append(info.after);
+
+  const time = document.createElement("time");
+  time.className = "timeline-time";
+  time.dateTime = event.created_at;
+  time.textContent = timeAgo(event.created_at);
+  time.title = new Date(event.created_at).toLocaleString(); // full date on hover
+
+  body.append(text, time);
+  item.append(icon, body);
+  return item;
+}
+
+function renderActivity(events) {
+  // Skip anything without a type or a readable date, then keep the newest 10
+  const usable = events
+    .filter(
+      (event) =>
+        event &&
+        typeof event.type === "string" &&
+        Number.isFinite(Date.parse(event.created_at))
+    )
+    .slice(0, ACTIVITY_COUNT);
+
+  activitySection.hidden = false;
+
+  if (usable.length === 0) {
+    timeline.hidden = true;
+    timeline.replaceChildren();
+    activityNote.hidden = true;
+    showMessage(activityMessage, "No public activity in the last 90 days.");
+    return;
+  }
+
+  hideMessage(activityMessage);
+  timeline.replaceChildren(...usable.map(createTimelineItem));
+  timeline.hidden = false;
+
+  activityNote.textContent = `Showing the ${usable.length} most recent public ${pluralize(
+    usable.length,
+    "event",
+    "events"
+  )}. GitHub only keeps about 90 days of activity.`;
+  activityNote.hidden = false;
+}
+
+function clearActivity() {
+  activitySection.hidden = true;
+  hideMessage(activityMessage);
+  timeline.hidden = true;
+  timeline.replaceChildren();
+  activityNote.hidden = true;
+  activityNote.textContent = "";
+}
+
+async function loadActivity(username, requestId) {
+  activitySection.hidden = false;
+  showMessage(activityMessage, "Loading recent activity…", { loading: true });
+
+  try {
+    const events = await fetchEvents(username);
+    if (requestId !== latestRequest) return; // a newer search replaced this one
+
+    console.log(events);
+    renderActivity(events);
+  } catch (error) {
+    if (requestId !== latestRequest) return;
+
+    console.error(error);
+    timeline.hidden = true;
+    timeline.replaceChildren();
+    activityNote.hidden = true;
+    showMessage(
+      activityMessage,
+      error instanceof AppError ? error.message : "Couldn't load recent activity. Please try again.",
+      { isError: true }
+    );
+  }
+}
+
+/* ---------- Contribution graph (image) ---------- */
+
+function renderGraph(login) {
+  graphSection.hidden = false;
+  graphFrame.hidden = false;
+  graphNote.textContent = "Loading contribution graph…";
+  graphImage.alt = `Contribution graph for ${login}`;
+  graphImage.src = `${GRAPH_URL}${GRAPH_COLOR}/${encodeURIComponent(login)}`;
+}
+
+function clearGraph() {
+  graphSection.hidden = true;
+  graphImage.removeAttribute("src"); // setting src="" can trigger a false error
+  graphImage.alt = "";
+  graphNote.textContent = "";
+}
+
+graphImage.addEventListener("load", () => {
+  if (graphSection.hidden) return;
+  graphNote.textContent = GRAPH_NOTE;
+});
+
+graphImage.addEventListener("error", () => {
+  if (graphSection.hidden) return;
+  graphFrame.hidden = true;
+  graphNote.textContent =
+    "Couldn't load the contribution graph. The free service it comes from may be down.";
+});
+
 /* ---------- Repositories ---------- */
 
 // Returns a sorted COPY. sort() changes the array it's called on, so never sort the original.
@@ -1033,6 +1333,8 @@ async function handleSubmit(event) {
   input.value = username; // show the cleaned-up version
 
   clearRepos();
+  clearActivity();
+  clearGraph();
 
   if (!username) {
     grid.replaceChildren();
@@ -1062,10 +1364,12 @@ async function handleSubmit(event) {
 
     console.log(user);
     renderUser(user);
+    renderGraph(cleanText(user.login) || username);
 
-    // Not awaited on purpose: the profile is already on screen, and the
-    // repos fill in below it. loadRepos handles its own errors.
+    // Not awaited on purpose: the profile is already on screen, and these
+    // sections fill in below it. Each one handles its own errors.
     loadRepos(username, user, requestId);
+    loadActivity(username, requestId);
   } catch (error) {
     if (requestId !== latestRequest) return;
 

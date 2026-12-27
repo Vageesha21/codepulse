@@ -503,6 +503,106 @@ main {
   text-align: center;
 }
 
+/* Recent activity (timeline) */
+.activity { margin-top: var(--space-xl); }
+
+.activity h2,
+.graph h2 {
+  font-size: 1.25rem;
+  margin-bottom: var(--space-md);
+}
+
+.timeline {
+  margin: 0;
+  padding: var(--space-md);
+  list-style: none;
+  background: var(--color-surface);
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius);
+}
+
+.timeline-item {
+  position: relative;
+  display: flex;
+  gap: var(--space-md);
+  padding-bottom: var(--space-md);
+}
+
+.timeline-item:last-child { padding-bottom: 0; }
+
+/* The vertical line joining one icon to the next */
+.timeline-item:not(:last-child)::before {
+  content: "";
+  position: absolute;
+  left: calc(0.9375rem - 1px);
+  top: 2rem;
+  bottom: 0;
+  width: 2px;
+  background: var(--color-border);
+}
+
+.timeline-icon {
+  flex-shrink: 0;
+  display: grid;
+  place-items: center;
+  width: 1.875rem;
+  height: 1.875rem;
+  font-size: 0.875rem;
+  color: var(--color-accent);
+  background: var(--color-bg);
+  border: 1px solid var(--color-border);
+  border-radius: 50%;
+}
+
+.timeline-body {
+  min-width: 0;
+  padding-top: 0.2rem;
+}
+
+.timeline-text {
+  font-size: 0.9375rem;
+  overflow-wrap: anywhere;
+}
+
+.timeline-text a {
+  color: var(--color-accent);
+  text-decoration: none;
+}
+.timeline-text a:hover { text-decoration: underline; }
+
+.timeline-time {
+  display: block;
+  font-size: 0.8125rem;
+  color: var(--color-text-muted);
+}
+
+.activity-note,
+.graph-note {
+  margin-top: var(--space-md);
+  font-size: 0.8125rem;
+  color: var(--color-text-muted);
+}
+
+/* Contribution graph */
+.graph { margin-top: var(--space-xl); }
+
+/* A light panel, because the graph's empty squares are light grey */
+.graph-scroll {
+  min-height: 8rem;
+  padding: var(--space-md);
+  overflow-x: auto;
+  background: #f6f8fa;
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius);
+}
+
+.graph-image {
+  display: block;
+  width: 100%;
+  min-width: 40rem; /* scrolls sideways on small screens instead of shrinking */
+  height: auto;
+}
+
 /* Repositories */
 .repos { margin-top: var(--space-xl); }
 
