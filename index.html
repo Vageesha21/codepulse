@@ -9,142 +9,201 @@
 <body>
   <header class="site-header">
     <h1 class="logo">CodePulse</h1>
-    <p class="tagline">Look up any GitHub profile in seconds.</p>
+    <p class="tagline">Look up any GitHub profile, or compare two developers.</p>
 
-    <form class="search-form" id="search-form" role="search" novalidate>
-      <label for="username" class="visually-hidden">GitHub username</label>
-      <input
-        type="search"
-        id="username"
-        name="username"
-        placeholder="Search a GitHub username, e.g. octocat"
-        autocomplete="off"
-        required
-      >
-      <button type="submit" class="btn">Search</button>
-    </form>
+    <div class="tabs" id="tab-list" role="tablist" aria-label="Choose a view">
+      <button type="button" class="tab" id="tab-search" role="tab" aria-selected="true" aria-controls="panel-search">Search</button>
+      <button type="button" class="tab" id="tab-compare" role="tab" aria-selected="false" aria-controls="panel-compare" tabindex="-1">Compare</button>
+    </div>
   </header>
 
   <main>
-    <section class="results" id="results" aria-labelledby="results-heading" aria-live="polite">
-      <h2 id="results-heading" class="visually-hidden">Results</h2>
+    <!-- ===== Search tab ===== -->
+    <div class="tab-panel" id="panel-search" role="tabpanel" aria-labelledby="tab-search">
+      <form class="search-form" id="search-form" role="search" novalidate>
+        <label for="username" class="visually-hidden">GitHub username</label>
+        <input
+          type="search"
+          id="username"
+          name="username"
+          placeholder="Search a GitHub username, e.g. octocat"
+          autocomplete="off"
+          required
+        >
+        <button type="submit" class="btn">Search</button>
+      </form>
 
-      <p class="empty-state" id="empty-state">
-        Search for a GitHub username to see their profile.
+      <section class="results" id="results" aria-labelledby="results-heading" aria-live="polite">
+        <h2 id="results-heading" class="visually-hidden">Results</h2>
+
+        <p class="empty-state" id="empty-state">
+          Search for a GitHub username to see their profile.
+        </p>
+
+        <div class="card-grid" id="card-grid"></div>
+      </section>
+
+      <section class="insights" id="insights" aria-labelledby="insights-heading" hidden>
+        <h2 id="insights-heading">Developer insights</h2>
+
+        <div class="score-card">
+          <div class="score-main">
+            <p class="score-label">Developer Score</p>
+            <p class="score-value"><span id="score-value">0</span><span class="score-max"> / 100</span></p>
+            <p class="score-tier" id="score-tier"></p>
+          </div>
+
+          <div class="score-side" id="score-info">
+            <div class="score-bar" aria-hidden="true">
+              <span class="score-bar-fill" id="score-bar-fill"></span>
+            </div>
+
+            <button
+              type="button"
+              class="score-info-button"
+              id="score-info-button"
+              aria-expanded="false"
+              aria-controls="score-panel"
+            >How is this calculated?</button>
+
+            <div class="score-panel" id="score-panel" hidden>
+              <p>
+                The score adds up four parts. Each part is worth up to 25 points,
+                grows in a straight line, and stops growing at its cap.
+              </p>
+              <ul class="score-parts" id="score-parts"></ul>
+              <p class="score-disclaimer">
+                A fun summary of public GitHub activity, not a measure of skill.
+              </p>
+            </div>
+          </div>
+        </div>
+
+        <dl class="insight-grid" id="insight-grid"></dl>
+
+        <p class="insights-note" id="insights-note" hidden></p>
+      </section>
+
+      <section class="languages" id="languages" aria-labelledby="languages-heading" hidden>
+        <h2 id="languages-heading">Top languages</h2>
+        <ul class="language-list" id="language-list"></ul>
+        <p class="languages-note" id="language-note"></p>
+      </section>
+
+      <section class="charts" id="charts" aria-labelledby="charts-heading" hidden>
+        <h2 id="charts-heading" class="visually-hidden">Charts</h2>
+
+        <div class="charts-grid">
+          <figure class="chart-card" id="language-card">
+            <figcaption>Languages by repository count</figcaption>
+            <div class="chart-wrap">
+              <canvas id="language-chart" role="img" aria-label="Doughnut chart of languages"></canvas>
+            </div>
+          </figure>
+
+          <figure class="chart-card" id="stars-card">
+            <figcaption>Top 5 repositories by stars</figcaption>
+            <div class="chart-wrap" id="stars-wrap">
+              <canvas id="stars-chart" role="img" aria-label="Bar chart of top repositories by stars"></canvas>
+            </div>
+            <p class="chart-empty" id="stars-empty" hidden>None of these repositories have stars yet.</p>
+          </figure>
+        </div>
+
+        <p class="chart-note" id="chart-note" hidden></p>
+      </section>
+
+      <section class="activity" id="activity" aria-labelledby="activity-heading" hidden>
+        <h2 id="activity-heading">Recent activity</h2>
+
+        <p class="empty-state" id="activity-message" role="status" hidden></p>
+
+        <ol class="timeline" id="timeline" hidden></ol>
+
+        <p class="activity-note" id="activity-note" hidden></p>
+      </section>
+
+      <section class="graph" id="graph" aria-labelledby="graph-heading" hidden>
+        <h2 id="graph-heading">Contribution graph</h2>
+
+        <div class="graph-scroll" id="graph-frame">
+          <img class="graph-image" id="graph-image" alt="">
+        </div>
+
+        <p class="graph-note" id="graph-note"></p>
+      </section>
+
+      <section class="repos" id="repos" aria-labelledby="repos-heading" hidden>
+        <div class="repos-header">
+          <h2 id="repos-heading">Repositories</h2>
+          <div class="sort-field" id="sort-field">
+            <label for="repo-sort">Sort by</label>
+            <select id="repo-sort">
+              <option value="stars">Most starred</option>
+              <option value="recent">Recently updated</option>
+            </select>
+          </div>
+        </div>
+
+        <p class="empty-state" id="repos-message" role="status" hidden></p>
+
+        <div class="card-grid repo-grid" id="repo-grid"></div>
+
+        <p class="repos-note" id="repo-note" hidden></p>
+        <button type="button" class="btn btn-secondary show-more" id="show-more" hidden>Show more</button>
+      </section>
+    </div>
+
+    <!-- ===== Compare tab ===== -->
+    <div class="tab-panel" id="panel-compare" role="tabpanel" aria-labelledby="tab-compare" hidden>
+      <form class="compare-form" id="compare-form" novalidate>
+        <div class="compare-field">
+          <label for="compare-a">First username</label>
+          <input type="search" id="compare-a" placeholder="e.g. octocat" autocomplete="off" required>
+        </div>
+
+        <span class="compare-vs" aria-hidden="true">vs</span>
+
+        <div class="compare-field">
+          <label for="compare-b">Second username</label>
+          <input type="search" id="compare-b" placeholder="e.g. torvalds" autocomplete="off" required>
+        </div>
+
+        <button type="submit" class="btn compare-submit" id="compare-button">Compare</button>
+      </form>
+
+      <p class="empty-state" id="compare-message" role="status">
+        Enter two GitHub usernames to compare them side by side.
       </p>
 
-      <div class="card-grid" id="card-grid"></div>
-    </section>
+      <div id="compare-results" hidden>
+        <p class="compare-summary" id="compare-summary" role="status"></p>
 
-    <section class="insights" id="insights" aria-labelledby="insights-heading" hidden>
-      <h2 id="insights-heading">Developer insights</h2>
+        <div class="compare-profiles" id="compare-profiles"></div>
 
-      <div class="score-card">
-        <div class="score-main">
-          <p class="score-label">Developer Score</p>
-          <p class="score-value"><span id="score-value">0</span><span class="score-max"> / 100</span></p>
-          <p class="score-tier" id="score-tier"></p>
+        <div class="table-scroll">
+          <table class="compare-table">
+            <caption class="visually-hidden">Side-by-side comparison of the two developers</caption>
+            <thead id="compare-head"></thead>
+            <tbody id="compare-body"></tbody>
+          </table>
         </div>
 
-        <div class="score-side" id="score-info">
-          <div class="score-bar" aria-hidden="true">
-            <span class="score-bar-fill" id="score-bar-fill"></span>
-          </div>
+        <p class="compare-legend">
+          Highlighted cells lead their row. Ties and top language are not highlighted.
+        </p>
+        <p class="compare-note" id="compare-note" hidden></p>
 
-          <button
-            type="button"
-            class="score-info-button"
-            id="score-info-button"
-            aria-expanded="false"
-            aria-controls="score-panel"
-          >How is this calculated?</button>
-
-          <div class="score-panel" id="score-panel" hidden>
-            <p>
-              The score adds up four parts. Each part is worth up to 25 points,
-              grows in a straight line, and stops growing at its cap.
-            </p>
-            <ul class="score-parts" id="score-parts"></ul>
-            <p class="score-disclaimer">
-              A fun summary of public GitHub activity, not a measure of skill.
-            </p>
-          </div>
-        </div>
-      </div>
-
-      <dl class="insight-grid" id="insight-grid"></dl>
-
-      <p class="insights-note" id="insights-note" hidden></p>
-    </section>
-
-    <section class="languages" id="languages" aria-labelledby="languages-heading" hidden>
-      <h2 id="languages-heading">Top languages</h2>
-      <ul class="language-list" id="language-list"></ul>
-      <p class="languages-note" id="language-note"></p>
-    </section>
-
-    <section class="charts" id="charts" aria-labelledby="charts-heading" hidden>
-      <h2 id="charts-heading" class="visually-hidden">Charts</h2>
-
-      <div class="charts-grid">
-        <figure class="chart-card" id="language-card">
-          <figcaption>Languages by repository count</figcaption>
-          <div class="chart-wrap">
-            <canvas id="language-chart" role="img" aria-label="Doughnut chart of languages"></canvas>
+        <figure class="chart-card compare-chart-card" id="compare-chart-card">
+          <figcaption>Score breakdown: points out of 25 in each of the four parts</figcaption>
+          <div class="chart-wrap chart-wrap-tall">
+            <canvas id="compare-chart" role="img" aria-label="Radar chart comparing the two developers"></canvas>
           </div>
         </figure>
 
-        <figure class="chart-card" id="stars-card">
-          <figcaption>Top 5 repositories by stars</figcaption>
-          <div class="chart-wrap" id="stars-wrap">
-            <canvas id="stars-chart" role="img" aria-label="Bar chart of top repositories by stars"></canvas>
-          </div>
-          <p class="chart-empty" id="stars-empty" hidden>None of these repositories have stars yet.</p>
-        </figure>
+        <p class="chart-note" id="compare-chart-note" hidden></p>
       </div>
-
-      <p class="chart-note" id="chart-note" hidden></p>
-    </section>
-
-    <section class="activity" id="activity" aria-labelledby="activity-heading" hidden>
-      <h2 id="activity-heading">Recent activity</h2>
-
-      <p class="empty-state" id="activity-message" role="status" hidden></p>
-
-      <ol class="timeline" id="timeline" hidden></ol>
-
-      <p class="activity-note" id="activity-note" hidden></p>
-    </section>
-
-    <section class="graph" id="graph" aria-labelledby="graph-heading" hidden>
-      <h2 id="graph-heading">Contribution graph</h2>
-
-      <div class="graph-scroll" id="graph-frame">
-        <img class="graph-image" id="graph-image" alt="">
-      </div>
-
-      <p class="graph-note" id="graph-note"></p>
-    </section>
-
-    <section class="repos" id="repos" aria-labelledby="repos-heading" hidden>
-      <div class="repos-header">
-        <h2 id="repos-heading">Repositories</h2>
-        <div class="sort-field" id="sort-field">
-          <label for="repo-sort">Sort by</label>
-          <select id="repo-sort">
-            <option value="stars">Most starred</option>
-            <option value="recent">Recently updated</option>
-          </select>
-        </div>
-      </div>
-
-      <p class="empty-state" id="repos-message" role="status" hidden></p>
-
-      <div class="card-grid repo-grid" id="repo-grid"></div>
-
-      <p class="repos-note" id="repo-note" hidden></p>
-      <button type="button" class="btn btn-secondary show-more" id="show-more" hidden>Show more</button>
-    </section>
+    </div>
   </main>
 
   <footer class="site-footer">

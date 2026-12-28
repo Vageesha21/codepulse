@@ -40,6 +40,37 @@ const SCORE_TIERS = [
   { min: 0, label: "Getting started" },
 ];
 
+// Compare mode: the rows that get a winner. Each one says how to read its number
+// from a developer object and how to display it.
+const COMPARE_METRICS = [
+  {
+    label: "Followers",
+    getValue: (dev) => Number(dev.user.followers) || 0,
+    format: (value) => formatNumber(value),
+  },
+  {
+    label: "Total stars",
+    getValue: (dev) => dev.insights.totalStars,
+    format: (value) => formatNumber(value),
+  },
+  {
+    label: "Public repos",
+    getValue: (dev) => dev.totalRepos,
+    format: (value) => formatNumber(value),
+  },
+  {
+    label: "Developer Score",
+    getValue: (dev) => dev.score,
+    format: (value) => `${value} / 100`,
+  },
+];
+
+// One color pair per developer (A, then B): a solid line and a see-through fill
+const COMPARE_STYLES = [
+  { line: "#3ddc97", fill: "rgba(61, 220, 151, 0.22)" },
+  { line: "#5ab0ff", fill: "rgba(90, 176, 255, 0.22)" },
+];
+
 // Chart colors (readable on the dark background)
 const CHART_COLORS = ["#3ddc97", "#5ab0ff", "#f0b429", "#ff7b72", "#b794f6"];
 const OTHER_COLOR = "#6b7684";
@@ -47,6 +78,18 @@ const OTHER_COLOR = "#6b7684";
 // GitHub usernames: letters, numbers and single hyphens, up to 39 characters
 const USERNAME_PATTERN = /^[a-z\d](?:[a-z\d-]{0,38})$/i;
 
+// Tabs
+const tabList = document.getElementById("tab-list");
+const tabSearch = document.getElementById("tab-search");
+const tabCompare = document.getElementById("tab-compare");
+const panelSearch = document.getElementById("panel-search");
+const panelCompare = document.getElementById("panel-compare");
+const TABS = [
+  { tab: tabSearch, panel: panelSearch },
+  { tab: tabCompare, panel: panelCompare },
+];
+
+// Search tab
 const form = document.getElementById("search-form");
 const input = document.getElementById("username");
 const searchButton = form.querySelector("button");
@@ -95,10 +138,29 @@ const repoGrid = document.getElementById("repo-grid");
 const repoNote = document.getElementById("repo-note");
 const showMoreButton = document.getElementById("show-more");
 
-// Used to ignore an old response if the user searches again before it arrives
-let latestRequest = 0;
+// Compare tab
+const compareForm = document.getElementById("compare-form");
+const compareInputs = [
+  document.getElementById("compare-a"),
+  document.getElementById("compare-b"),
+];
+const compareButton = document.getElementById("compare-button");
+const compareMessage = document.getElementById("compare-message");
+const compareResults = document.getElementById("compare-results");
+const compareSummary = document.getElementById("compare-summary");
+const compareProfiles = document.getElementById("compare-profiles");
+const compareHead = document.getElementById("compare-head");
+const compareBody = document.getElementById("compare-body");
+const compareNote = document.getElementById("compare-note");
+const compareChartCard = document.getElementById("compare-chart-card");
+const compareCanvas = document.getElementById("compare-chart");
+const compareChartNote = document.getElementById("compare-chart-note");
 
-// Profile and repository state
+// Each tab counts its own searches, so a slow Search can't overwrite a newer Compare
+let latestRequest = 0;
+let latestCompare = 0;
+
+// Profile and repository state (Search tab)
 let profile = null;
 let repos = [];
 let totalPublicRepos = 0;
@@ -108,6 +170,7 @@ let visibleCount = PAGE_SIZE;
 // Chart instances (kept so they can be destroyed before new ones are drawn)
 let languageChart = null;
 let starsChart = null;
+let compareChart = null;
 let chartDefaultsSet = false;
 
 // An error whose message is safe and friendly to show to the user
@@ -123,6 +186,16 @@ function cleanText(value) {
 // "  @octocat " -> "octocat"
 function cleanUsername(value) {
   return cleanText(value).replace(/^@/, "");
+}
+
+// Returns an error message for a bad username, or "" when it is fine.
+// Search and Compare both use this, so the rules live in one place.
+function validateUsername(username, emptyMessage) {
+  if (!username) return emptyMessage;
+  if (!USERNAME_PATTERN.test(username)) {
+    return "Enter a valid GitHub username (letters, numbers and hyphens only).";
+  }
+  return "";
 }
 
 // Returns a safe http(s) URL, or null. Blocks things like "javascript:..."
@@ -236,17 +309,19 @@ async function fetchJson(url, notFoundMessage) {
   }
 }
 
+// The same wording for every "no such user" error, whichever request finds out first
+function notFoundMessage(username) {
+  return `No GitHub user named "${username}". Check the spelling and try again.`;
+}
+
 function fetchUser(username) {
-  return fetchJson(
-    `${API_URL}${encodeURIComponent(username)}`,
-    `No GitHub user named "${username}". Check the spelling and try again.`
-  );
+  return fetchJson(`${API_URL}${encodeURIComponent(username)}`, notFoundMessage(username));
 }
 
 async function fetchRepos(username) {
   const data = await fetchJson(
     `${API_URL}${encodeURIComponent(username)}/repos?per_page=${MAX_REPOS}&sort=updated`,
-    "Couldn't find repositories for this user."
+    notFoundMessage(username)
   );
   return Array.isArray(data) ? data : [];
 }
@@ -257,6 +332,17 @@ async function fetchEvents(username) {
     "Couldn't find activity for this user."
   );
   return Array.isArray(data) ? data : [];
+}
+
+// Everything Compare needs for ONE developer. The profile and the repositories
+// are requested at the same time, not one after the other.
+async function loadDeveloper(username) {
+  const [user, repoList] = await Promise.all([
+    fetchUser(username),
+    fetchRepos(username),
+  ]);
+
+  return { user, repos: repoList, ...analyzeDeveloper(user, repoList) };
 }
 
 /* ---------- Messages ---------- */
@@ -282,6 +368,44 @@ function hideMessage(element) {
   element.hidden = true;
   element.replaceChildren();
   element.classList.remove("is-error");
+}
+
+/* ---------- Tabs ---------- */
+
+function selectTab(selected, moveFocus) {
+  TABS.forEach(({ tab, panel }) => {
+    const active = tab === selected;
+    tab.setAttribute("aria-selected", String(active));
+    tab.tabIndex = active ? 0 : -1; // only the active tab is in the Tab key order
+    panel.hidden = !active;
+  });
+
+  if (moveFocus) selected.focus();
+
+  // A chart drawn while its tab was hidden may have the wrong size, so refit it
+  if (selected === tabSearch) {
+    if (languageChart) languageChart.resize();
+    if (starsChart) starsChart.resize();
+  } else if (compareChart) {
+    compareChart.resize();
+  }
+}
+
+// Arrow keys move between tabs, as screen reader users expect
+function handleTabKeydown(event) {
+  const current = TABS.findIndex(({ tab }) => tab === event.target);
+  if (current === -1) return;
+
+  let next = -1;
+  if (event.key === "ArrowRight") next = (current + 1) % TABS.length;
+  else if (event.key === "ArrowLeft") next = (current - 1 + TABS.length) % TABS.length;
+  else if (event.key === "Home") next = 0;
+  else if (event.key === "End") next = TABS.length - 1;
+
+  if (next === -1) return;
+
+  event.preventDefault();
+  selectTab(TABS[next].tab, true);
 }
 
 /* ---------- Profile ---------- */
@@ -467,6 +591,15 @@ function calculateScore(inputs) {
   return { score, parts };
 }
 
+// The one place that turns a profile and its repos into numbers.
+// Search and Compare both call this, so they can never disagree.
+function analyzeDeveloper(user, repoList) {
+  const totalRepos = Number(user.public_repos) || repoList.length;
+  const insights = getInsights(user, repoList, totalRepos);
+  const { score, parts } = calculateScore(insights.scoreInputs);
+  return { totalRepos, insights, score, parts };
+}
+
 function getTier(score) {
   const tier = SCORE_TIERS.find((item) => score >= item.min);
   return tier ? tier.label : "";
@@ -526,8 +659,7 @@ function setScorePanel(open) {
 function renderInsights() {
   if (!profile) return;
 
-  const insights = getInsights(profile, repos, totalPublicRepos);
-  const { score, parts } = calculateScore(insights.scoreInputs);
+  const { insights, score, parts } = analyzeDeveloper(profile, repos);
 
   scoreValue.textContent = score;
   scoreTier.textContent = getTier(score);
@@ -714,25 +846,24 @@ function setChartDefaults() {
   }
 }
 
-// Destroys old charts. Without this, Chart.js keeps drawing on the same
-// canvas and you get "Canvas is already in use" errors and ghost charts.
-function destroyCharts() {
-  if (languageChart) {
-    languageChart.destroy();
-    languageChart = null;
-  }
-  if (starsChart) {
-    starsChart.destroy();
-    starsChart = null;
-  }
+// Destroys one chart and returns null, so callers can write:
+//   languageChart = destroyChart(languageChart, languageCanvas);
+// Without this, Chart.js keeps drawing on the same canvas and you get
+// "Canvas is already in use" errors and ghost charts.
+function destroyChart(chart, canvas) {
+  if (chart) chart.destroy();
 
-  // Safety net: destroy anything still attached to these canvases
+  // Safety net: destroy anything still attached to this canvas
   if (chartsAvailable()) {
-    [languageCanvas, starsCanvas].forEach((canvas) => {
-      const leftover = Chart.getChart(canvas);
-      if (leftover) leftover.destroy();
-    });
+    const leftover = Chart.getChart(canvas);
+    if (leftover) leftover.destroy();
   }
+  return null;
+}
+
+function destroyCharts() {
+  languageChart = destroyChart(languageChart, languageCanvas);
+  starsChart = destroyChart(starsChart, starsCanvas);
 }
 
 function createLanguageChart() {
@@ -1324,6 +1455,320 @@ function handleShowMore() {
   if (link) link.focus();
 }
 
+/* ---------- Compare mode ---------- */
+
+// 0 if the first number is higher, 1 if the second is, -1 for a tie
+function getWinner(first, second) {
+  if (first > second) return 0;
+  if (second > first) return 1;
+  return -1;
+}
+
+// "octocat leads in 3 of 4 categories; torvalds leads in 1."
+function describeResult(names, wins) {
+  const total = COMPARE_METRICS.length;
+  const [first, second] = wins;
+
+  if (first === 0 && second === 0) return "These two are tied in every category.";
+
+  if (first === second) {
+    return `It's a draw: ${names[0]} and ${names[1]} each lead in ${first} ${pluralize(
+      first,
+      "category",
+      "categories"
+    )}.`;
+  }
+
+  const leader = first > second ? 0 : 1;
+  const other = 1 - leader;
+
+  let text = `${names[leader]} leads in ${wins[leader]} of ${total} categories`;
+  text += wins[other] > 0 ? `; ${names[other]} leads in ${wins[other]}.` : ".";
+  return text;
+}
+
+function createCompareProfile(dev, color) {
+  const login = cleanText(dev.user.login);
+
+  const card = document.createElement("article");
+  card.className = "compare-profile";
+  card.style.setProperty("--swatch", color); // the colored top border and avatar ring
+
+  const avatar = document.createElement("img");
+  avatar.className = "compare-avatar";
+  avatar.src = dev.user.avatar_url;
+  avatar.alt = `Avatar of ${login}`;
+  avatar.width = 56;
+  avatar.height = 56;
+
+  const name = document.createElement("p");
+  name.className = "compare-profile-name";
+  name.textContent = cleanText(dev.user.name) || login;
+
+  const link = document.createElement("a");
+  link.className = "compare-profile-login";
+  link.href = getSafeUrl(dev.user.html_url) || `https://github.com/${encodeURIComponent(login)}`;
+  link.target = "_blank";
+  link.rel = "noopener noreferrer";
+  link.textContent = `@${login}`;
+
+  card.append(avatar, name, link);
+  return card;
+}
+
+function createCompareHeader(logins) {
+  const row = document.createElement("tr");
+
+  const corner = document.createElement("th");
+  corner.scope = "col";
+  corner.textContent = "Category";
+  row.append(corner);
+
+  logins.forEach((login, index) => {
+    const cell = document.createElement("th");
+    cell.scope = "col";
+    cell.className = "compare-head-user";
+    cell.style.setProperty("--swatch", COMPARE_STYLES[index].line);
+    cell.textContent = `@${login}`;
+    row.append(cell);
+  });
+
+  return row;
+}
+
+// One table cell. The winner gets a highlight AND the word "Leads", so the
+// result never depends on color alone.
+function createCompareCell(text, isWinner) {
+  const cell = document.createElement("td");
+  cell.className = isWinner ? "compare-cell is-winner" : "compare-cell";
+
+  const value = document.createElement("span");
+  value.className = "compare-value";
+  value.textContent = text;
+  cell.append(value);
+
+  if (isWinner) {
+    const badge = document.createElement("span");
+    badge.className = "winner-badge";
+    badge.textContent = "Leads";
+    cell.append(badge);
+  }
+
+  return cell;
+}
+
+function createCompareRow(label, texts, winnerIndex) {
+  const row = document.createElement("tr");
+
+  const heading = document.createElement("th");
+  heading.scope = "row";
+  heading.textContent = label;
+
+  row.append(
+    heading,
+    createCompareCell(texts[0], winnerIndex === 0),
+    createCompareCell(texts[1], winnerIndex === 1)
+  );
+  return row;
+}
+
+function destroyCompareChart() {
+  compareChart = destroyChart(compareChart, compareCanvas);
+}
+
+// Radar chart of the four score parts. Raw numbers can't share one axis
+// (10,000 followers vs 30 repos), but points out of 25 can.
+function renderCompareChart(devs, logins) {
+  destroyCompareChart(); // always clear the old chart first
+
+  if (!chartsAvailable()) {
+    compareChartCard.hidden = true;
+    compareChartNote.textContent =
+      "The chart couldn't load. Check your internet connection and refresh the page.";
+    compareChartNote.hidden = false;
+    return;
+  }
+
+  compareChartNote.hidden = true;
+  compareChartCard.hidden = false;
+  setChartDefaults();
+
+  const labels = SCORE_PARTS.map((part) => part.label);
+  const points = devs.map((dev) => dev.parts.map((part) => Number(part.points.toFixed(1))));
+
+  compareCanvas.setAttribute(
+    "aria-label",
+    `Radar chart comparing ${logins[0]} and ${logins[1]} on score points out of ${POINTS_PER_PART}: ${labels
+      .map((label, index) => `${label} ${points[0][index]} versus ${points[1][index]}`)
+      .join(", ")}.`
+  );
+
+  compareChart = new Chart(compareCanvas, {
+    type: "radar",
+    data: {
+      labels,
+      datasets: devs.map((dev, index) => ({
+        label: logins[index],
+        data: points[index],
+        borderColor: COMPARE_STYLES[index].line,
+        backgroundColor: COMPARE_STYLES[index].fill,
+        pointBackgroundColor: COMPARE_STYLES[index].line,
+        borderWidth: 2,
+        pointRadius: 3,
+        fill: true,
+      })),
+    },
+    options: {
+      responsive: true,
+      maintainAspectRatio: false,
+      scales: {
+        r: {
+          min: 0,
+          max: POINTS_PER_PART,
+          ticks: { stepSize: 5, showLabelBackdrop: false },
+          grid: { color: "#2a313c" },
+          angleLines: { color: "#2a313c" },
+          pointLabels: { color: "#e6edf3", font: { size: 13 } },
+        },
+      },
+      plugins: {
+        legend: {
+          position: "bottom",
+          labels: { boxWidth: 12, padding: 14 },
+        },
+        tooltip: {
+          callbacks: {
+            label: (context) =>
+              ` ${context.dataset.label}: ${context.parsed.r} / ${POINTS_PER_PART} pts`,
+          },
+        },
+      },
+    },
+  });
+}
+
+function renderCompare(devs) {
+  const logins = devs.map((dev) => cleanText(dev.user.login));
+
+  hideMessage(compareMessage);
+  compareResults.hidden = false;
+
+  compareProfiles.replaceChildren(
+    ...devs.map((dev, index) => createCompareProfile(dev, COMPARE_STYLES[index].line))
+  );
+
+  compareHead.replaceChildren(createCompareHeader(logins));
+
+  // One row per metric, counting who wins each
+  const wins = [0, 0];
+  const rows = COMPARE_METRICS.map((metric) => {
+    const values = devs.map((dev) => metric.getValue(dev));
+    const winner = getWinner(values[0], values[1]);
+    if (winner !== -1) wins[winner] += 1;
+
+    return createCompareRow(
+      metric.label,
+      values.map((value) => metric.format(value)),
+      winner
+    );
+  });
+
+  // Top language has no winner: "more" isn't "better", so it's shown, not ranked
+  const languageTexts = devs.map((dev) => {
+    const top = dev.insights.topLanguage;
+    return top
+      ? `${top.language} (${top.count} ${pluralize(top.count, "repo", "repos")})`
+      : "—";
+  });
+  rows.push(createCompareRow("Top language", languageTexts, -1));
+
+  compareBody.replaceChildren(...rows);
+  compareSummary.textContent = describeResult(logins, wins);
+
+  // GitHub returns at most 100 repos per request, so be upfront about it
+  const capped = devs
+    .map((dev, index) => ({ dev, login: logins[index] }))
+    .filter(({ dev }) => dev.totalRepos > dev.repos.length);
+
+  if (capped.length > 0) {
+    const who = capped.map(({ login }) => `@${login}`).join(" and ");
+    compareNote.textContent = `Total stars and top language for ${who} come from the ${MAX_REPOS} most recently updated repositories, because GitHub returns at most ${MAX_REPOS} at a time.`;
+    compareNote.hidden = false;
+  } else {
+    compareNote.hidden = true;
+    compareNote.textContent = "";
+  }
+
+  renderCompareChart(devs, logins);
+}
+
+function clearCompare() {
+  compareResults.hidden = true;
+  compareProfiles.replaceChildren();
+  compareHead.replaceChildren();
+  compareBody.replaceChildren();
+  compareSummary.textContent = "";
+  compareNote.hidden = true;
+  compareNote.textContent = "";
+  compareChartNote.hidden = true;
+  compareChartNote.textContent = "";
+  destroyCompareChart();
+}
+
+async function handleCompareSubmit(event) {
+  event.preventDefault(); // stop the page from reloading
+
+  const names = compareInputs.map((field) => cleanUsername(field.value));
+  compareInputs.forEach((field, index) => {
+    field.value = names[index]; // show the cleaned-up version
+  });
+
+  clearCompare();
+
+  // Check each name before any request is sent
+  const emptyMessages = ["Type the first username.", "Type the second username."];
+  for (let index = 0; index < names.length; index += 1) {
+    const problem = validateUsername(names[index], emptyMessages[index]);
+    if (problem) {
+      showMessage(compareMessage, problem, { isError: true });
+      compareInputs[index].focus();
+      return;
+    }
+  }
+
+  if (names[0].toLowerCase() === names[1].toLowerCase()) {
+    showMessage(compareMessage, "Enter two different usernames to compare.", { isError: true });
+    compareInputs[1].focus();
+    return;
+  }
+
+  const requestId = ++latestCompare;
+
+  showMessage(compareMessage, `Comparing ${names[0]} and ${names[1]}…`, { loading: true });
+  compareButton.disabled = true;
+
+  try {
+    // Both developers load at the same time. Promise.all waits for BOTH, and
+    // rejects as soon as EITHER fails, so one bad username shows one clear error.
+    const developers = await Promise.all(names.map((name) => loadDeveloper(name)));
+    if (requestId !== latestCompare) return; // a newer comparison replaced this one
+
+    console.log(developers);
+    renderCompare(developers);
+  } catch (error) {
+    if (requestId !== latestCompare) return;
+
+    console.error(error);
+    showMessage(
+      compareMessage,
+      error instanceof AppError ? error.message : "Something went wrong. Please try again.",
+      { isError: true }
+    );
+  } finally {
+    if (requestId === latestCompare) compareButton.disabled = false;
+  }
+}
+
 /* ---------- Search ---------- */
 
 async function handleSubmit(event) {
@@ -1336,18 +1781,10 @@ async function handleSubmit(event) {
   clearActivity();
   clearGraph();
 
-  if (!username) {
+  const problem = validateUsername(username, "Type a GitHub username to search.");
+  if (problem) {
     grid.replaceChildren();
-    showMessage(message, "Type a GitHub username to search.", { isError: true });
-    input.focus();
-    return;
-  }
-
-  if (!USERNAME_PATTERN.test(username)) {
-    grid.replaceChildren();
-    showMessage(message, "Enter a valid GitHub username (letters, numbers and hyphens only).", {
-      isError: true,
-    });
+    showMessage(message, problem, { isError: true });
     input.focus();
     return;
   }
@@ -1392,5 +1829,11 @@ sortSelect.addEventListener("change", handleSortChange);
 showMoreButton.addEventListener("click", handleShowMore);
 scoreInfoButton.addEventListener("click", handleScoreInfoClick);
 scoreInfo.addEventListener("keydown", handleScoreInfoKeydown);
+
+compareForm.addEventListener("submit", handleCompareSubmit);
+
+tabSearch.addEventListener("click", () => selectTab(tabSearch, false));
+tabCompare.addEventListener("click", () => selectTab(tabCompare, false));
+tabList.addEventListener("keydown", handleTabKeydown);
 
 sortSelect.value = sortMode;
