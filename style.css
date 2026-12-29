@@ -1,5 +1,7 @@
 :root {
-  /* Colors */
+  color-scheme: dark;
+
+  /* Colors (dark theme) */
   --color-bg: #0e1116;
   --color-surface: #161b22;
   --color-border: #2a313c;
@@ -9,6 +11,15 @@
   --color-accent-hover: #6ae8b3;
   --color-on-accent: #0b1a12;
   --color-error: #ff7b72;
+  --color-winner-bg: rgba(61, 220, 151, 0.12);
+
+  /* Chart colors (Chart.js reads these too) */
+  --chart-1: #3ddc97;
+  --chart-2: #5ab0ff;
+  --chart-3: #f0b429;
+  --chart-4: #ff7b72;
+  --chart-5: #b794f6;
+  --chart-other: #6b7684;
 
   /* Spacing */
   --space-xs: 0.25rem;
@@ -21,6 +32,28 @@
   --radius: 8px;
   --font-body: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
   --font-mono: ui-monospace, "Cascadia Code", Consolas, monospace;
+}
+
+:root[data-theme="light"] {
+  color-scheme: light;
+
+  --color-bg: #f4f6f9;
+  --color-surface: #ffffff;
+  --color-border: #d5dbe3;
+  --color-text: #17202b;
+  --color-text-muted: #556070;
+  --color-accent: #0a7a52;
+  --color-accent-hover: #086343;
+  --color-on-accent: #ffffff;
+  --color-error: #c2352b;
+  --color-winner-bg: rgba(10, 122, 82, 0.1);
+
+  --chart-1: #0e9f6e;
+  --chart-2: #2b7de9;
+  --chart-3: #c58a05;
+  --chart-4: #d6453d;
+  --chart-5: #7c4dcc;
+  --chart-other: #8892a0;
 }
 
 *, *::before, *::after { box-sizing: border-box; }
@@ -57,12 +90,22 @@ h1, h2, h3, p { margin: 0; }
   outline-offset: 2px;
 }
 
+/* Top bar (theme toggle) */
+.topbar {
+  display: flex;
+  justify-content: flex-end;
+  width: 100%;
+  max-width: 64rem;
+  margin: 0 auto;
+  padding: var(--space-md) var(--space-md) 0;
+}
+
 /* Header */
 .site-header {
   width: 100%;
   max-width: 40rem;
   margin: 0 auto;
-  padding: var(--space-xl) var(--space-md) var(--space-lg);
+  padding: var(--space-lg) var(--space-md) var(--space-lg);
   text-align: center;
 }
 
@@ -106,13 +149,17 @@ h1, h2, h3, p { margin: 0; }
   background: var(--color-accent);
 }
 
-/* Search form (Flexbox) */
+/* Search form and recent searches */
+.search-area {
+  width: 100%;
+  max-width: 40rem;
+  margin: 0 auto var(--space-lg);
+}
+
 .search-form {
   display: flex;
   gap: var(--space-sm);
   width: 100%;
-  max-width: 40rem;
-  margin: 0 auto var(--space-lg);
 }
 
 .search-form input,
@@ -129,6 +176,58 @@ h1, h2, h3, p { margin: 0; }
 
 .search-form input::placeholder,
 .compare-field input::placeholder { color: var(--color-text-muted); }
+
+.recent {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-sm);
+  margin-top: var(--space-md);
+}
+
+.recent-label {
+  font-size: 0.875rem;
+  color: var(--color-text-muted);
+}
+
+.recent-list {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-xs) var(--space-sm);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.chip {
+  font: inherit;
+  font-family: var(--font-mono);
+  font-size: 0.875rem;
+  padding: 0.25rem 0.75rem;
+  color: var(--color-text);
+  background: var(--color-surface);
+  border: 1px solid var(--color-border);
+  border-radius: 999px;
+  cursor: pointer;
+}
+
+.chip:hover {
+  color: var(--color-accent);
+  border-color: var(--color-accent);
+}
+
+.link-button {
+  padding: var(--space-xs);
+  font: inherit;
+  font-size: 0.875rem;
+  color: var(--color-text-muted);
+  background: none;
+  border: 0;
+  text-decoration: underline;
+  cursor: pointer;
+}
+
+.link-button:hover { color: var(--color-text); }
 
 /* Buttons */
 .btn {
@@ -156,6 +255,28 @@ h1, h2, h3, p { margin: 0; }
 }
 
 .btn-secondary:hover { background: var(--color-border); }
+
+.btn-small {
+  padding: 0.4rem 0.9rem;
+  font-size: 0.875rem;
+}
+
+.theme-toggle[aria-pressed="true"] { border-color: var(--color-accent); }
+
+/* Share links */
+.share-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: center;
+  gap: var(--space-sm) var(--space-md);
+  margin: var(--space-md) 0;
+}
+
+.share-status {
+  font-size: 0.875rem;
+  color: var(--color-text-muted);
+}
 
 /* Results */
 main {
@@ -621,7 +742,7 @@ main {
 /* Contribution graph */
 .graph { margin-top: var(--space-xl); }
 
-/* A light panel, because the graph's empty squares are light grey */
+/* A light panel in both themes, because the graph's empty squares are light grey */
 .graph-scroll {
   min-height: 8rem;
   padding: var(--space-md);
@@ -764,7 +885,7 @@ main {
 }
 
 .compare-profile {
-  --swatch: var(--color-accent);
+  --swatch: var(--chart-1);
   display: flex;
   flex-direction: column;
   align-items: center;
@@ -854,7 +975,7 @@ main {
 }
 
 .compare-cell.is-winner {
-  background: rgba(61, 220, 151, 0.12);
+  background: var(--color-winner-bg);
   box-shadow: inset 3px 0 0 var(--color-accent);
 }
 

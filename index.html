@@ -1,12 +1,35 @@
 <!DOCTYPE html>
-<html lang="en">
+<html lang="en" data-theme="dark">
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>CodePulse</title>
+
+  <!-- Sets the theme before the page paints, so there is no flash -->
+  <script>
+    (function () {
+      var theme = "dark";
+      try {
+        var saved = JSON.parse(localStorage.getItem("codepulse:theme"));
+        if (saved === "light" || saved === "dark") {
+          theme = saved;
+        } else if (window.matchMedia("(prefers-color-scheme: light)").matches) {
+          theme = "light";
+        }
+      } catch (error) {
+        if (window.matchMedia("(prefers-color-scheme: light)").matches) theme = "light";
+      }
+      document.documentElement.setAttribute("data-theme", theme);
+    })();
+  </script>
+
   <link rel="stylesheet" href="style.css">
 </head>
 <body>
+  <div class="topbar">
+    <button type="button" class="btn btn-secondary btn-small" id="theme-toggle" aria-pressed="false">Dark mode</button>
+  </div>
+
   <header class="site-header">
     <h1 class="logo">CodePulse</h1>
     <p class="tagline">Look up any GitHub profile, or compare two developers.</p>
@@ -20,18 +43,26 @@
   <main>
     <!-- ===== Search tab ===== -->
     <div class="tab-panel" id="panel-search" role="tabpanel" aria-labelledby="tab-search">
-      <form class="search-form" id="search-form" role="search" novalidate>
-        <label for="username" class="visually-hidden">GitHub username</label>
-        <input
-          type="search"
-          id="username"
-          name="username"
-          placeholder="Search a GitHub username, e.g. octocat"
-          autocomplete="off"
-          required
-        >
-        <button type="submit" class="btn">Search</button>
-      </form>
+      <div class="search-area">
+        <form class="search-form" id="search-form" role="search" novalidate>
+          <label for="username" class="visually-hidden">GitHub username</label>
+          <input
+            type="search"
+            id="username"
+            name="username"
+            placeholder="Search a GitHub username, e.g. octocat"
+            autocomplete="off"
+            required
+          >
+          <button type="submit" class="btn" id="search-button">Search</button>
+        </form>
+
+        <div class="recent" id="recent" hidden>
+          <span class="recent-label" id="recent-label">Recent:</span>
+          <ul class="recent-list" id="recent-list" aria-labelledby="recent-label"></ul>
+          <button type="button" class="link-button" id="recent-clear" aria-label="Clear recent searches">Clear</button>
+        </div>
+      </div>
 
       <section class="results" id="results" aria-labelledby="results-heading" aria-live="polite">
         <h2 id="results-heading" class="visually-hidden">Results</h2>
@@ -42,6 +73,11 @@
 
         <div class="card-grid" id="card-grid"></div>
       </section>
+
+      <div class="share-row" id="share-search-row" hidden>
+        <button type="button" class="btn btn-secondary btn-small" id="share-search">Copy share link</button>
+        <span class="share-status" id="share-search-status" role="status"></span>
+      </div>
 
       <section class="insights" id="insights" aria-labelledby="insights-heading" hidden>
         <h2 id="insights-heading">Developer insights</h2>
@@ -179,6 +215,11 @@
       <div id="compare-results" hidden>
         <p class="compare-summary" id="compare-summary" role="status"></p>
 
+        <div class="share-row" id="share-compare-row" hidden>
+          <button type="button" class="btn btn-secondary btn-small" id="share-compare">Copy share link</button>
+          <span class="share-status" id="share-compare-status" role="status"></span>
+        </div>
+
         <div class="compare-profiles" id="compare-profiles"></div>
 
         <div class="table-scroll">
@@ -210,8 +251,8 @@
     <p>Data from the GitHub public API.</p>
   </footer>
 
-  <!-- Chart.js must load BEFORE script.js -->
+  <!-- Chart.js is a normal script: it must load BEFORE the module below -->
   <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.1/dist/chart.umd.js"></script>
-  <script src="script.js"></script>
+  <script type="module" src="main.js"></script>
 </body>
 </html>
