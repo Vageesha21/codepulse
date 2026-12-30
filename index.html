@@ -3,7 +3,19 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>CodePulse</title>
+  <title>CodePulse | GitHub profile insights</title>
+  <meta name="description" content="Search any GitHub username to see their repositories, languages, activity and a Developer Score, or compare two developers side by side.">
+  <meta name="theme-color" content="#0e1116">
+
+  <!-- Link previews (LinkedIn, Slack, etc.) -->
+  <meta property="og:type" content="website">
+  <meta property="og:title" content="CodePulse | GitHub profile insights">
+  <meta property="og:description" content="Search any GitHub username to see their repositories, languages, activity and a Developer Score, or compare two developers side by side.">
+  <meta property="og:url" content="https://vageesha21.github.io/codepulse/">
+  <meta name="twitter:card" content="summary">
+
+  <!-- Inline favicon: no extra file, and no 404 in the console -->
+  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='7' fill='%230e1116'/%3E%3Cpath d='M3 17h7l3-9 5 16 3-7h8' fill='none' stroke='%233ddc97' stroke-width='2.5' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E">
 
   <!-- Sets the theme before the page paints, so there is no flash -->
   <script>
@@ -68,7 +80,7 @@
         <h2 id="results-heading" class="visually-hidden">Results</h2>
 
         <p class="empty-state" id="empty-state">
-          Search for a GitHub username to see their profile.
+          Search for a GitHub username to see their profile, for example octocat.
         </p>
 
         <div class="card-grid" id="card-grid"></div>
@@ -251,8 +263,8 @@
     <p>Data from the GitHub public API.</p>
   </footer>
 
-  <!-- Chart.js is a normal script: it must load BEFORE the module below -->
-  <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.1/dist/chart.umd.js"></script>
+  <!-- Chart.js loads first (defer keeps document order), then the module -->
+  <script defer src="https://cdn.jsdelivr.net/npm/chart.js@4.4.1/dist/chart.umd.js"></script>
   <script type="module" src="main.js"></script>
 </body>
 </html>
